@@ -1,15 +1,18 @@
 FROM node:22-alpine AS builder
-RUN corepack enable && corepack prepare pnpm@10 --activate
+ENV CI=true
+RUN npm install -g pnpm@11.5.2
 WORKDIR /app
 
 ARG VITE_API_URL=""
 ENV VITE_API_URL=$VITE_API_URL
 
-COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/web/package.json apps/web/
+COPY apps/api/package.json apps/api/
+COPY apps/print-agent/package.json apps/print-agent/
 
-RUN pnpm install --filter @intercom/shared... --filter @intercom/web...
+RUN pnpm install --frozen-lockfile --filter @intercom/shared... --filter @intercom/web...
 
 COPY packages/shared packages/shared
 COPY apps/web apps/web

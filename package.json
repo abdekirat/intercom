@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Intercom — Multi-Medusa v2 Real-Time Order Picking Hub & Dymo 4XL Silent Print Bridge",
-  "packageManager": "pnpm@10.0.0",
+  "packageManager": "pnpm@11.5.2",
   "engines": {
     "node": ">=20.0.0"
   },
