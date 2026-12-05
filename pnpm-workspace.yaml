@@ -5,5 +5,6 @@ packages:
 onlyBuiltDependencies:
   - "@prisma/client"
   - "@prisma/engines"
+  - "@embedded-postgres/linux-x64"
   - "esbuild"
   - "prisma"

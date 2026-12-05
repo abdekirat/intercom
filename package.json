@@ -8,6 +8,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
+    "dev:local": "node scripts/dev-local.mjs",
     "dev:api": "pnpm --filter @intercom/api dev",
     "dev:web": "pnpm --filter @intercom/web dev",
     "dev:agent": "pnpm --filter @intercom/print-agent dev",
@@ -18,5 +19,8 @@
     "db:push": "pnpm --filter @intercom/api db:push",
     "db:migrate": "pnpm --filter @intercom/api db:migrate",
     "db:seed": "pnpm --filter @intercom/api db:seed"
+  },
+  "devDependencies": {
+    "embedded-postgres": "19.0.0-beta.20"
   }
 }

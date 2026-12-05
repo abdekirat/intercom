@@ -8,6 +8,7 @@ build/
 .env.local
 .env.*.local
 printed-labels/
+.pgdata/
 coverage/
 *.tsbuildinfo
 .DS_Store
