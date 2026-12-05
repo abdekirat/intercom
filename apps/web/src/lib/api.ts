@@ -98,14 +98,17 @@ export const api = {
 
   // Stores / Projects
   listStores: () => request<{ stores: StoreSummaryDTO[] }>("/api/stores"),
-  testDraftStoreConnection: (
-    medusaUrl: string,
-    medusaApiKey: string,
-    allowInsecureTls = false
-  ) =>
+  testDraftStoreConnection: (input: {
+    medusaUrl: string
+    medusaAuthType: "API_KEY" | "EMAIL_PASSWORD"
+    medusaApiKey?: string
+    medusaAdminEmail?: string
+    medusaAdminPassword?: string
+    allowInsecureTls?: boolean
+  }) =>
     request<{ ok: boolean; orderCountSample: number }>("/api/stores/test-draft", {
       method: "POST",
-      body: JSON.stringify({ medusaUrl, medusaApiKey, allowInsecureTls }),
+      body: JSON.stringify(input),
     }),
   createStore: (input: CreateStoreInput & { autoSync?: boolean }) =>
     request<{

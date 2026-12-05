@@ -23,7 +23,11 @@ import {
   requireAuth,
   type AuthenticatedUser,
 } from "../../middleware/auth.js"
-import { MedusaV2Client } from "../medusa/medusa-v2.client.js"
+import {
+  MedusaV2Client,
+  deserializeMedusaCredential,
+  serializeMedusaCredential,
+} from "../medusa/medusa-v2.client.js"
 import type { RawMedusaOrder } from "../medusa/medusa-v2.mapper.js"
 import {
   DomainError,
@@ -64,12 +68,28 @@ function serializeStore(
       ? "STORE_ADMIN"
       : getUserStoreRole(user, store.id)
 
+  let medusaAuthType: "API_KEY" | "EMAIL_PASSWORD" = "API_KEY"
+  let medusaAdminEmail: string | null = null
+  try {
+    const cred = deserializeMedusaCredential(
+      decryptSecret(store.medusaApiKeyEncrypted, config.ENCRYPTION_KEY)
+    )
+    medusaAuthType = cred.type
+    if (cred.type === "EMAIL_PASSWORD") {
+      medusaAdminEmail = cred.email
+    }
+  } catch {
+    // Ignore decryption error in summary
+  }
+
   return {
     id: store.id,
     name: store.name,
     slug: store.slug,
     color: store.color,
     medusaUrl: store.medusaUrl,
+    medusaAuthType,
+    medusaAdminEmail,
     allowInsecureTls: store.allowInsecureTls,
     isActive: store.isActive,
     shippingProvider: store.shippingProvider,
@@ -108,7 +128,7 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
     return { stores: stores.map((s) => serializeStore(s, user)) }
   })
 
-  // Test a draft Medusa v2 URL + Secret API key before creating a store
+  // Test a draft Medusa v2 connection before creating a store
   app.post("/api/stores/test-draft", { preHandler: [requireAuth] }, async (request, reply) => {
     if (request.authUser!.globalRole !== "SUPER_ADMIN") {
       return reply.status(403).send({ error: "Réservé au Super Admin" })
@@ -116,14 +136,39 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
     const body = z
       .object({
         medusaUrl: z.string().url(),
-        medusaApiKey: z.string().min(4),
+        medusaAuthType: z.enum(["API_KEY", "EMAIL_PASSWORD"]).default("API_KEY"),
+        medusaApiKey: z.string().optional(),
+        medusaAdminEmail: z.string().email().optional(),
+        medusaAdminPassword: z.string().optional(),
         allowInsecureTls: z.boolean().optional().default(false),
       })
       .parse(request.body)
 
+    const credential =
+      body.medusaAuthType === "EMAIL_PASSWORD"
+        ? (() => {
+            if (!body.medusaAdminEmail || !body.medusaAdminPassword) {
+              throw new DomainError(400, "Email et mot de passe Admin Medusa requis")
+            }
+            return {
+              type: "EMAIL_PASSWORD" as const,
+              email: body.medusaAdminEmail,
+              password: body.medusaAdminPassword,
+            }
+          })()
+        : (() => {
+            if (!body.medusaApiKey || body.medusaApiKey.trim().length < 4) {
+              throw new DomainError(400, "Secret API Key Medusa (sk_...) requise")
+            }
+            return {
+              type: "API_KEY" as const,
+              apiKey: body.medusaApiKey.trim(),
+            }
+          })()
+
     const client = new MedusaV2Client({
       baseUrl: body.medusaUrl,
-      apiKey: body.medusaApiKey,
+      credential,
       allowInsecureTls: body.allowInsecureTls,
     })
     try {
@@ -145,6 +190,28 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
     }).parse(request.body)
     const webhookSecret = body.webhookSecret ?? generateOpaqueToken("whsec")
 
+    const rawCredential =
+      body.medusaAuthType === "EMAIL_PASSWORD"
+        ? (() => {
+            if (!body.medusaAdminEmail || !body.medusaAdminPassword) {
+              throw new DomainError(400, "Email et mot de passe Admin Medusa requis")
+            }
+            return serializeMedusaCredential({
+              type: "EMAIL_PASSWORD",
+              email: body.medusaAdminEmail,
+              password: body.medusaAdminPassword,
+            })
+          })()
+        : (() => {
+            if (!body.medusaApiKey || body.medusaApiKey.trim().length < 4) {
+              throw new DomainError(400, "Secret API Key Medusa (sk_...) requise")
+            }
+            return serializeMedusaCredential({
+              type: "API_KEY",
+              apiKey: body.medusaApiKey.trim(),
+            })
+          })()
+
     const created = await prisma.store.create({
       data: {
         name: body.name,
@@ -152,7 +219,7 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
         color: body.color,
         medusaUrl: body.medusaUrl.replace(/\/+$/, ""),
         allowInsecureTls: body.allowInsecureTls,
-        medusaApiKeyEncrypted: encryptSecret(body.medusaApiKey.trim(), config.ENCRYPTION_KEY),
+        medusaApiKeyEncrypted: encryptSecret(rawCredential, config.ENCRYPTION_KEY),
         webhookSecretEncrypted: encryptSecret(webhookSecret, config.ENCRYPTION_KEY),
         shippingProvider: body.shippingProvider,
         colissimoContractNumberEncrypted: body.colissimoContractNumber
@@ -261,8 +328,22 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       if (body.senderAddress !== undefined) {
         data.senderAddressJson = body.senderAddress as unknown as Prisma.InputJsonValue
       }
-      if (body.medusaApiKey) {
-        data.medusaApiKeyEncrypted = encryptSecret(body.medusaApiKey, config.ENCRYPTION_KEY)
+      if (body.medusaAuthType === "EMAIL_PASSWORD") {
+        if (body.medusaAdminEmail && body.medusaAdminPassword) {
+          data.medusaApiKeyEncrypted = encryptSecret(
+            serializeMedusaCredential({
+              type: "EMAIL_PASSWORD",
+              email: body.medusaAdminEmail,
+              password: body.medusaAdminPassword,
+            }),
+            config.ENCRYPTION_KEY
+          )
+        }
+      } else if (body.medusaApiKey) {
+        data.medusaApiKeyEncrypted = encryptSecret(
+          serializeMedusaCredential({ type: "API_KEY", apiKey: body.medusaApiKey }),
+          config.ENCRYPTION_KEY
+        )
       }
       if (body.webhookSecret) {
         data.webhookSecretEncrypted = encryptSecret(body.webhookSecret, config.ENCRYPTION_KEY)

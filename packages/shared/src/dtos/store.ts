@@ -4,6 +4,9 @@ import { GlobalRoleSchema, StoreRoleSchema } from "../roles.js"
 export const ShippingProviderTypeSchema = z.enum(["COLISSIMO_DIRECT", "MOCK"])
 export type ShippingProviderType = z.infer<typeof ShippingProviderTypeSchema>
 
+export const MedusaAuthTypeSchema = z.enum(["API_KEY", "EMAIL_PASSWORD"])
+export type MedusaAuthType = z.infer<typeof MedusaAuthTypeSchema>
+
 export const PrinterDriverSchema = z.enum(["AGENT_CUPS", "PRINTNODE"])
 export type PrinterDriver = z.infer<typeof PrinterDriverSchema>
 
@@ -33,6 +36,8 @@ export const StoreSummarySchema = z.object({
   slug: z.string(),
   color: z.string(),
   medusaUrl: z.string(),
+  medusaAuthType: MedusaAuthTypeSchema.optional().default("API_KEY"),
+  medusaAdminEmail: z.string().nullable().optional(),
   allowInsecureTls: z.boolean().default(false),
   isActive: z.boolean(),
   shippingProvider: ShippingProviderTypeSchema,
@@ -58,7 +63,10 @@ export const CreateStoreSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#2563eb"),
   medusaUrl: z.string().url(),
   allowInsecureTls: z.boolean().default(false),
-  medusaApiKey: z.string().min(4),
+  medusaAuthType: MedusaAuthTypeSchema.default("API_KEY"),
+  medusaApiKey: z.string().optional(),
+  medusaAdminEmail: z.string().email().optional(),
+  medusaAdminPassword: z.string().optional(),
   webhookSecret: z.string().min(8).optional(),
   shippingProvider: ShippingProviderTypeSchema.default("MOCK"),
   colissimoContractNumber: z.string().optional(),

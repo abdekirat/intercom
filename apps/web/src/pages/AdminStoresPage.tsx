@@ -30,7 +30,10 @@ const EMPTY_FORM = {
   color: "#2563eb",
   medusaUrl: "http://localhost:9000",
   allowInsecureTls: false,
+  medusaAuthType: "EMAIL_PASSWORD" as "API_KEY" | "EMAIL_PASSWORD",
   medusaApiKey: "",
+  medusaAdminEmail: "",
+  medusaAdminPassword: "",
   shippingProvider: "MOCK" as "MOCK" | "COLISSIMO_DIRECT",
   colissimoContractNumber: "",
   colissimoPassword: "",
@@ -112,7 +115,10 @@ export function AdminStoresPage() {
       color: store.color,
       medusaUrl: store.medusaUrl,
       allowInsecureTls: Boolean(store.allowInsecureTls),
+      medusaAuthType: store.medusaAuthType ?? "API_KEY",
       medusaApiKey: "", // Leave blank to keep existing encrypted key
+      medusaAdminEmail: store.medusaAdminEmail ?? "",
+      medusaAdminPassword: "",
       shippingProvider: store.shippingProvider,
       colissimoContractNumber: "",
       colissimoPassword: "",
@@ -162,19 +168,35 @@ export function AdminStoresPage() {
   }
 
   const handleTestDraft = async () => {
-    if (!form.medusaUrl || !form.medusaApiKey) {
-      setErrorMessage("Renseignez l'URL Medusa v2 et la Secret API Key (sk_...) pour tester.")
+    if (!form.medusaUrl) {
+      setErrorMessage("Renseignez l'URL Medusa v2 pour tester.")
+      return
+    }
+    if (form.medusaAuthType === "API_KEY" && !form.medusaApiKey.trim()) {
+      setErrorMessage("Renseignez votre Secret API Key Medusa (sk_...) pour tester.")
+      return
+    }
+    if (
+      form.medusaAuthType === "EMAIL_PASSWORD" &&
+      (!form.medusaAdminEmail.trim() || !form.medusaAdminPassword)
+    ) {
+      setErrorMessage("Renseignez l'email et le mot de passe du compte Admin Medusa pour tester.")
       return
     }
     setTestingDraft(true)
     setErrorMessage(null)
     setStatusMessage(null)
     try {
-      const res = await api.testDraftStoreConnection(
-        form.medusaUrl,
-        form.medusaApiKey,
-        form.allowInsecureTls
-      )
+      const res = await api.testDraftStoreConnection({
+        medusaUrl: form.medusaUrl,
+        medusaAuthType: form.medusaAuthType,
+        medusaApiKey: form.medusaAuthType === "API_KEY" ? form.medusaApiKey.trim() : undefined,
+        medusaAdminEmail:
+          form.medusaAuthType === "EMAIL_PASSWORD" ? form.medusaAdminEmail.trim() : undefined,
+        medusaAdminPassword:
+          form.medusaAuthType === "EMAIL_PASSWORD" ? form.medusaAdminPassword : undefined,
+        allowInsecureTls: form.allowInsecureTls,
+      })
       setStatusMessage(
         `Connexion Medusa v2 validée ! (${res.orderCountSample} commande(s) détectée(s) sur ce backend).`
       )
@@ -263,7 +285,18 @@ export function AdminStoresPage() {
           color: form.color,
           medusaUrl: form.medusaUrl,
           allowInsecureTls: form.allowInsecureTls,
-          ...(form.medusaApiKey.trim() ? { medusaApiKey: form.medusaApiKey.trim() } : {}),
+          medusaAuthType: form.medusaAuthType,
+          ...(form.medusaAuthType === "API_KEY" && form.medusaApiKey.trim()
+            ? { medusaApiKey: form.medusaApiKey.trim() }
+            : {}),
+          ...(form.medusaAuthType === "EMAIL_PASSWORD" &&
+          form.medusaAdminEmail.trim() &&
+          form.medusaAdminPassword
+            ? {
+                medusaAdminEmail: form.medusaAdminEmail.trim(),
+                medusaAdminPassword: form.medusaAdminPassword,
+              }
+            : {}),
           shippingProvider: form.shippingProvider,
           ...(form.colissimoContractNumber.trim()
             ? { colissimoContractNumber: form.colissimoContractNumber.trim() }
@@ -286,7 +319,12 @@ export function AdminStoresPage() {
           color: form.color,
           medusaUrl: form.medusaUrl,
           allowInsecureTls: form.allowInsecureTls,
-          medusaApiKey: form.medusaApiKey.trim(),
+          medusaAuthType: form.medusaAuthType,
+          medusaApiKey: form.medusaAuthType === "API_KEY" ? form.medusaApiKey.trim() : undefined,
+          medusaAdminEmail:
+            form.medusaAuthType === "EMAIL_PASSWORD" ? form.medusaAdminEmail.trim() : undefined,
+          medusaAdminPassword:
+            form.medusaAuthType === "EMAIL_PASSWORD" ? form.medusaAdminPassword : undefined,
           shippingProvider: form.shippingProvider,
           colissimoContractNumber: form.colissimoContractNumber.trim() || undefined,
           colissimoPassword: form.colissimoPassword || undefined,
@@ -641,26 +679,75 @@ export function AdminStoresPage() {
                 type="url"
                 value={form.medusaUrl}
                 onChange={(e) => setForm({ ...form, medusaUrl: e.target.value })}
-                placeholder="https://api.maboutique.fr ou http://localhost:9000"
+                placeholder="https://preprod-1.greenbeu.fr ou http://localhost:9000"
                 className="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm"
               />
             </label>
             <label className="space-y-1 text-sm font-semibold">
-              <span>
-                Secret API Key Medusa (sk_...){" "}
-                {editingStoreId && (
-                  <span className="text-xs font-normal text-slate-400">(vide = inchangée)</span>
-                )}
-              </span>
-              <input
-                required={!editingStoreId}
-                type="password"
-                value={form.medusaApiKey}
-                onChange={(e) => setForm({ ...form, medusaApiKey: e.target.value })}
-                placeholder={editingStoreId ? "Laisser vide pour conserver" : "sk_..."}
-                className="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm"
-              />
+              <span>Méthode d'authentification Medusa</span>
+              <select
+                value={form.medusaAuthType}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    medusaAuthType: e.target.value as "API_KEY" | "EMAIL_PASSWORD",
+                  })
+                }
+                className="w-full h-11 rounded-xl border border-slate-300 px-3 bg-white"
+              >
+                <option value="EMAIL_PASSWORD">Compte Admin Medusa (Email + Mot de passe)</option>
+                <option value="API_KEY">Secret API Key (sk_...)</option>
+              </select>
             </label>
+
+            {form.medusaAuthType === "EMAIL_PASSWORD" ? (
+              <>
+                <label className="space-y-1 text-sm font-semibold md:col-span-2">
+                  <span>Email Admin Medusa (Super Admin ou Admin boutique)</span>
+                  <input
+                    required={!editingStoreId}
+                    type="email"
+                    value={form.medusaAdminEmail}
+                    onChange={(e) => setForm({ ...form, medusaAdminEmail: e.target.value })}
+                    placeholder="admin@maboutique.fr"
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3"
+                  />
+                </label>
+                <label className="space-y-1 text-sm font-semibold">
+                  <span>
+                    Mot de passe Admin Medusa{" "}
+                    {editingStoreId && (
+                      <span className="text-xs font-normal text-slate-400">(vide = inchangé)</span>
+                    )}
+                  </span>
+                  <input
+                    required={!editingStoreId}
+                    type="password"
+                    value={form.medusaAdminPassword}
+                    onChange={(e) => setForm({ ...form, medusaAdminPassword: e.target.value })}
+                    placeholder={editingStoreId ? "Laisser vide pour conserver" : "••••••••"}
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3"
+                  />
+                </label>
+              </>
+            ) : (
+              <label className="space-y-1 text-sm font-semibold md:col-span-3">
+                <span>
+                  Secret API Key Medusa (sk_...){" "}
+                  {editingStoreId && (
+                    <span className="text-xs font-normal text-slate-400">(vide = inchangée)</span>
+                  )}
+                </span>
+                <input
+                  required={!editingStoreId}
+                  type="password"
+                  value={form.medusaApiKey}
+                  onChange={(e) => setForm({ ...form, medusaApiKey: e.target.value })}
+                  placeholder={editingStoreId ? "Laisser vide pour conserver" : "sk_..."}
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono text-sm"
+                />
+              </label>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200">
@@ -677,7 +764,7 @@ export function AdminStoresPage() {
             </label>
             <button
               type="button"
-              disabled={testingDraft || !form.medusaUrl || !form.medusaApiKey}
+              disabled={testingDraft || !form.medusaUrl}
               onClick={() => void handleTestDraft()}
               className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-40 cursor-pointer"
             >

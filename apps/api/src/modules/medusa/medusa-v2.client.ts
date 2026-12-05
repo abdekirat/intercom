@@ -18,9 +18,52 @@ const MEDUSA_ORDER_FIELDS = [
   "*fulfillments.items",
 ].join(",")
 
+export type MedusaCredential =
+  | { type: "API_KEY"; apiKey: string }
+  | { type: "EMAIL_PASSWORD"; email: string; password: string }
+
+export function serializeMedusaCredential(cred: MedusaCredential): string {
+  if (cred.type === "API_KEY") {
+    return cred.apiKey.trim()
+  }
+  return JSON.stringify({
+    type: "EMAIL_PASSWORD",
+    email: cred.email.trim(),
+    password: cred.password,
+  })
+}
+
+export function deserializeMedusaCredential(raw: string): MedusaCredential {
+  const trimmed = raw.trim()
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as Partial<{
+        type: string
+        email: string
+        password: string
+        apiKey: string
+      }>
+      if (parsed.type === "EMAIL_PASSWORD" && parsed.email && parsed.password) {
+        return {
+          type: "EMAIL_PASSWORD",
+          email: parsed.email,
+          password: parsed.password,
+        }
+      }
+      if (parsed.apiKey) {
+        return { type: "API_KEY", apiKey: parsed.apiKey }
+      }
+    } catch {
+      // Fallback to raw API key
+    }
+  }
+  return { type: "API_KEY", apiKey: trimmed }
+}
+
 export interface MedusaV2ClientOptions {
   baseUrl: string
-  apiKey: string
+  apiKey?: string
+  credential?: MedusaCredential
   allowInsecureTls?: boolean
   fetchFn?: typeof fetch
 }
@@ -31,10 +74,18 @@ export interface MedusaShipmentResult {
   shipped: boolean
 }
 
+interface SimpleHttpResponse {
+  ok: boolean
+  status: number
+  statusText: string
+  text: () => Promise<string>
+  json: () => Promise<unknown>
+}
+
 function insecureHttpsRequest(
   url: string,
   options: { method: string; headers: Record<string, string>; body?: string; timeoutMs: number }
-): Promise<{ ok: boolean; status: number; statusText: string; text: () => Promise<string>; json: () => Promise<unknown> }> {
+): Promise<SimpleHttpResponse> {
   return new Promise((resolve, reject) => {
     const req = https.request(
       url,
@@ -74,70 +125,121 @@ function insecureHttpsRequest(
 
 export class MedusaV2Client {
   private readonly baseUrl: string
-  private readonly authHeader: string
+  private readonly credential: MedusaCredential
   private readonly allowInsecureTls: boolean
   private readonly fetchFn: typeof fetch
+  private cachedBearerToken: string | null = null
 
   constructor(options: MedusaV2ClientOptions) {
     this.baseUrl = options.baseUrl.trim().replace(/\/+$/, "")
-    const cleanKey = options.apiKey.trim()
-    // Medusa v2 secret API keys (sk_...) MUST use HTTP Basic auth (`Basic base64(sk_...:)`)
-    const encoded = Buffer.from(`${cleanKey}:`, "utf8").toString("base64")
-    this.authHeader = `Basic ${encoded}`
+    if (options.credential) {
+      this.credential = options.credential
+    } else if (options.apiKey) {
+      this.credential = deserializeMedusaCredential(options.apiKey)
+    } else {
+      throw new Error("MedusaV2Client requires apiKey or credential")
+    }
     this.allowInsecureTls = Boolean(options.allowInsecureTls)
     this.fetchFn = options.fetchFn ?? fetch
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async lowLevelFetch(
+    url: string,
+    init: { method: string; headers: Record<string, string>; body?: string }
+  ): Promise<SimpleHttpResponse> {
+    try {
+      if (this.allowInsecureTls && url.startsWith("https://") && this.fetchFn === fetch) {
+        return await insecureHttpsRequest(url, {
+          ...init,
+          timeoutMs: 15_000,
+        })
+      }
+      return await this.fetchFn(url, {
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+        signal: AbortSignal.timeout(15_000),
+      })
+    } catch (err) {
+      const cause = (err as { cause?: { code?: string; message?: string } })?.cause
+      const detail = cause?.message || cause?.code || (err as Error).message
+      const tlsHint = /cert|ssl|tls|self[- ]signed|unable to verify/i.test(detail)
+        ? ' — Activez la case "Accepter un certificat SSL auto-signé (préprod)" ci-dessous.'
+        : ""
+      throw new Error(
+        `Impossible de joindre le backend Medusa v2 (${this.baseUrl}) : ${detail}${tlsHint}`
+      )
+    }
+  }
+
+  private async getAuthHeader(forceRefresh = false): Promise<string> {
+    if (this.credential.type === "API_KEY") {
+      // Medusa v2 secret API keys (sk_...) MUST use HTTP Basic auth (`Basic base64(sk_...:)`)
+      const encoded = Buffer.from(`${this.credential.apiKey.trim()}:`, "utf8").toString("base64")
+      return `Basic ${encoded}`
+    }
+
+    if (this.cachedBearerToken && !forceRefresh) {
+      return `Bearer ${this.cachedBearerToken}`
+    }
+
+    const authUrl = `${this.baseUrl}/auth/user/emailpass`
+    const response = await this.lowLevelFetch(authUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        email: this.credential.email,
+        password: this.credential.password,
+      }),
+    })
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "")
+      throw new Error(
+        `Connexion compte Admin Medusa refusée (${response.status}) sur /auth/user/emailpass. Vérifiez l'email et le mot de passe Admin. ${errText.slice(0, 150)}`
+      )
+    }
+
+    const data = (await response.json()) as { token?: string }
+    if (!data.token) {
+      throw new Error("Réponse d'authentification Medusa invalide (token manquant)")
+    }
+    this.cachedBearerToken = data.token
+    return `Bearer ${data.token}`
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
     const url = `${this.baseUrl}${path}`
+    const authHeader = await this.getAuthHeader(retried)
     const headers: Record<string, string> = {
-      Authorization: this.authHeader,
+      Authorization: authHeader,
       "Content-Type": "application/json",
       Accept: "application/json",
       ...((init.headers as Record<string, string> | undefined) ?? {}),
     }
 
-    let response: {
-      ok: boolean
-      status: number
-      statusText: string
-      text: () => Promise<string>
-      json: () => Promise<unknown>
-    }
+    const response = await this.lowLevelFetch(url, {
+      method: init.method ?? "GET",
+      headers,
+      body: typeof init.body === "string" ? init.body : undefined,
+    })
 
-    try {
-      if (this.allowInsecureTls && url.startsWith("https://") && this.fetchFn === fetch) {
-        response = await insecureHttpsRequest(url, {
-          method: init.method ?? "GET",
-          headers,
-          body: typeof init.body === "string" ? init.body : undefined,
-          timeoutMs: 15_000,
-        })
-      } else {
-        response = await this.fetchFn(url, {
-          ...init,
-          signal: init.signal ?? AbortSignal.timeout(15_000),
-          headers,
-        })
-      }
-    } catch (err) {
-      const cause = (err as { cause?: { code?: string; message?: string } })?.cause
-      const detail = cause?.message || cause?.code || (err as Error).message
-      const tlsHint =
-        /cert|ssl|tls|self[- ]signed|unable to verify/i.test(detail)
-          ? ' — Activez la case "Accepter un certificat SSL auto-signé (préprod)" ci-dessous.'
-          : ""
-      throw new Error(
-        `Impossible de joindre le backend Medusa v2 (${this.baseUrl}) : ${detail}${tlsHint}`
-      )
+    // Refresh JWT once if expired for EMAIL_PASSWORD mode
+    if (response.status === 401 && this.credential.type === "EMAIL_PASSWORD" && !retried) {
+      return this.request<T>(path, init, true)
     }
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => "")
       if (response.status === 401 || response.status === 403) {
-        throw new Error(
-          `Authentification Medusa v2 refusée (${response.status}). Vérifiez que vous utilisez bien une Secret API Key valide (commençant par sk_).`
-        )
+        const hint =
+          this.credential.type === "API_KEY"
+            ? "Vérifiez votre Secret API Key (sk_...)."
+            : "Vérifiez les droits du compte Admin Medusa."
+        throw new Error(`Authentification Medusa v2 refusée (${response.status}). ${hint}`)
       }
       throw new Error(
         `Erreur API Medusa v2 (${response.status} ${response.statusText}) sur ${path}: ${errorBody.slice(0, 300)}`
