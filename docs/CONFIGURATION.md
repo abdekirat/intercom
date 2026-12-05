@@ -75,28 +75,16 @@ Chaque boutique Medusa configurée dans Intercom possède sa propre configuratio
 
 La Dymo LabelWriter 4XL étant USB uniquement (sans Wi-Fi ni Ethernet), un **pont d'impression** est installé sur la machine reliée en USB à la Dymo.
 
-### Option A — PC Windows relié en USB (0 €/mois)
+### Option A — PC Windows relié en USB (0 €/mois — Exécutable `.exe` sans Node.js ni Git)
 1. Installez le pilote officiel **DYMO** et vérifiez le format papier par défaut **1744907 (4 in × 6 in / 104 × 159 mm)** dans *Paramètres Windows → Imprimantes → DYMO LabelWriter 4XL → Préférences d'impression*.
-2. Installez **Node.js 22 LTS**, **Git** et `pnpm` (`npm install -g pnpm@11.5.2`).
-3. Dans Intercom → **Imprimantes** → cliquez sur **« Nouveau token Agent »** sur votre imprimante et copiez `pa_...`.
-4. Dans PowerShell sur Windows :
-   ```powershell
-   git clone https://github.com/abdekirat/intercom.git
-   cd intercom
-   pnpm install
-   pnpm --filter @intercom/shared build
-   pnpm --filter @intercom/print-agent build
-
-   # Vérifier le nom exact de la Dymo sur Windows :
-   node apps\print-agent\dist\index.js --list-printers
-
-   # Lancer le Print Agent :
-   $env:PRINT_AGENT_HUB_URL="http://141.94.246.150:8088"
-   $env:PRINT_AGENT_TOKEN="pa_VOTRE_TOKEN"
-   $env:PRINT_AGENT_CUPS_PRINTER="DYMO LabelWriter 4XL"
-   $env:PRINT_AGENT_DRY_RUN="false"
-   node apps\print-agent\dist\index.js
-   ```
+2. Dans Intercom → **Imprimantes** → cliquez sur **« Nouveau token Agent »** sur votre imprimante et copiez `pa_...`.
+3. Téléchargez l'exécutable autonome (aucune installation de Node.js, Git ou SumatraPDF requise) :
+   `https://github.com/abdekirat/intercom/releases/download/print-agent-latest/intercom-print-agent-win-x64.exe`
+4. Double-cliquez sur `intercom-print-agent-win-x64.exe` :
+   - Saisissez l'URL de votre Hub Intercom (ex. `http://141.94.246.150:8088`),
+   - Collez votre token `pa_...`,
+   - Choisissez votre **DYMO LabelWriter 4XL** dans la liste détectée automatiquement.
+   - La configuration est sauvegardée dans `intercom-agent.json` à côté du `.exe`.
 5. Dans Intercom → **Imprimantes**, l'imprimante passe **En ligne (vert)** → cliquez sur **« Étiquette de test 10×15 »**.
 
 ### Option B — Raspberry Pi dédié + CUPS (0 €/mois, 24h/24)

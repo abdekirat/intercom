@@ -4,11 +4,15 @@ import {
   Check,
   Copy,
   Cpu,
+  Download,
   Monitor,
   PackageCheck,
   Store,
   Tablet,
 } from "lucide-react"
+
+const WINDOWS_EXE_URL =
+  "https://github.com/abdekirat/intercom/releases/download/print-agent-latest/intercom-print-agent-win-x64.exe"
 
 type TabId = "medusa" | "windows" | "rpi" | "preparer"
 
@@ -116,6 +120,27 @@ export function GuidePage() {
             </p>
           </div>
 
+          <div className="rounded-2xl bg-emerald-50 p-5 ring-2 ring-emerald-300 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-base font-black text-emerald-950">
+                Méthode rapide recommandée — Exécutable autonome (.exe, sans Node.js ni Git)
+              </div>
+              <p className="text-xs sm:text-sm text-emerald-900">
+                Téléchargez un seul fichier <code>.exe</code>, double-cliquez dessus : un assistant vous demande l'URL{" "}
+                <code>{hubUrl}</code>, votre token <code>pa_...</code> et détecte automatiquement votre Dymo 4XL !
+              </p>
+            </div>
+            <a
+              href={WINDOWS_EXE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3.5 text-sm font-black text-white shadow-md hover:bg-emerald-500 transition shrink-0"
+            >
+              <Download className="h-5 w-5" />
+              Télécharger intercom-print-agent.exe
+            </a>
+          </div>
+
           <section className="space-y-2">
             <h3 className="text-base font-extrabold text-slate-900">
               1. Préparer la Dymo sur Windows
@@ -131,48 +156,50 @@ export function GuidePage() {
 
           <section className="space-y-2">
             <h3 className="text-base font-extrabold text-slate-900">
-              2. Installer Node.js 22 LTS, Git et pnpm (une seule fois)
-            </h3>
-            <p className="text-sm text-slate-600">
-              Installez Node.js 22 LTS depuis <code>nodejs.org</code> et Git depuis <code>git-scm.com</code>, puis ouvrez <strong>PowerShell</strong> :
-            </p>
-            <CodeBlock label="PowerShell — Installer pnpm" code={`npm install -g pnpm@11.5.2`} />
-          </section>
-
-          <section className="space-y-2">
-            <h3 className="text-base font-extrabold text-slate-900">
-              3. Récupérer votre token d'imprimante dans Intercom
+              2. Récupérer votre token d'imprimante dans Intercom
             </h3>
             <p className="text-sm text-slate-600">
               Allez dans l'onglet <strong>Imprimantes</strong> → cliquez sur <strong>« Nouveau token Agent »</strong> (ou créez un nouveau poste <em>Agent Maison</em>) et copiez le token <code>pa_...</code>.
             </p>
           </section>
 
-          <section className="space-y-3">
+          <section className="space-y-2">
             <h3 className="text-base font-extrabold text-slate-900">
-              4. Installer et lancer le Print Agent Windows
+              3. Lancer l'exécutable (.exe)
             </h3>
-            <CodeBlock
-              label="PowerShell — Installation (1ère fois)"
-              code={`git clone https://github.com/abdekirat/intercom.git
+            <ol className="list-decimal pl-5 text-sm text-slate-700 space-y-1.5">
+              <li>Double-cliquez sur <code>intercom-print-agent-win-x64.exe</code> (si Windows SmartScreen affiche un avertissement : <em>Informations complémentaires → Exécuter quand même</em>).</li>
+              <li>Collez l'URL du Hub : <code>{hubUrl}</code></li>
+              <li>Collez votre token <code>pa_...</code></li>
+              <li>Choisissez le numéro de votre <strong>DYMO LabelWriter 4XL</strong> (détectée automatiquement).</li>
+              <li>La configuration est enregistrée dans <code>intercom-agent.json</code> : aux prochains démarrages, il se connecte tout seul !</li>
+            </ol>
+          </section>
+
+          <details className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+            <summary className="cursor-pointer text-sm font-extrabold text-slate-800">
+              Méthode avancée (pour développeurs — depuis les sources Node.js / PowerShell)
+            </summary>
+            <div className="mt-4 space-y-3">
+              <CodeBlock
+                label="PowerShell — Installation depuis Git"
+                code={`npm install -g pnpm@11.5.2
+git clone https://github.com/abdekirat/intercom.git
 cd intercom
 pnpm install
 pnpm --filter @intercom/shared build
 pnpm --filter @intercom/print-agent build`}
-            />
-            <CodeBlock
-              label="PowerShell — Vérifier le nom exact de votre Dymo sous Windows"
-              code={`node apps\\print-agent\\dist\\index.js --list-printers`}
-            />
-            <CodeBlock
-              label="PowerShell — Démarrer le Print Agent vers ce serveur Intercom"
-              code={`$env:PRINT_AGENT_HUB_URL="${hubUrl}"
+              />
+              <CodeBlock
+                label="PowerShell — Lancement manuel"
+                code={`$env:PRINT_AGENT_HUB_URL="${hubUrl}"
 $env:PRINT_AGENT_TOKEN="pa_COLLE_TON_TOKEN_ICI"
 $env:PRINT_AGENT_CUPS_PRINTER="DYMO LabelWriter 4XL"
 $env:PRINT_AGENT_DRY_RUN="false"
 node apps\\print-agent\\dist\\index.js`}
-            />
-          </section>
+              />
+            </div>
+          </details>
 
           <section className="rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200 text-sm text-emerald-950">
             <strong>Validation :</strong> dès que PowerShell affiche{" "}

@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process"
-import { mkdir, unlink, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { copyFile, mkdir, unlink, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { promisify } from "node:util"
 import type { PrintJobDispatchPayload } from "@intercom/shared"
 
@@ -19,11 +20,36 @@ export interface PrintExecutionResult {
   stdout?: string
 }
 
+/**
+ * Lists installed printers on Windows (via native PowerShell Get-Printer)
+ * or Linux/macOS (via CUPS lpstat). Works both in dev and inside packaged .exe.
+ */
 export async function listSystemPrinters(): Promise<string[]> {
   if (process.platform === "win32") {
-    const pdfToPrinter = await import("pdf-to-printer")
-    const printers = await pdfToPrinter.getPrinters()
-    return printers.map((p) => p.name)
+    try {
+      const { stdout } = await execFileAsync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "Get-Printer | Select-Object -ExpandProperty Name",
+        ],
+        { timeout: 10_000 }
+      )
+      return stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    } catch {
+      try {
+        const pdfToPrinter = await import("pdf-to-printer")
+        const printers = await pdfToPrinter.getPrinters()
+        return printers.map((p) => p.name)
+      } catch {
+        return []
+      }
+    }
   }
 
   try {
@@ -38,9 +64,48 @@ export async function listSystemPrinters(): Promise<string[]> {
 }
 
 /**
+ * Resolves SumatraPDF binary path on Windows.
+ * When packaged inside a single .exe (pkg snapshot), extracts the embedded
+ * SumatraPDF-3.4.6-32.exe once to %LOCALAPPDATA%\IntercomPrintAgent\.
+ */
+async function resolveWindowsSumatraExe(): Promise<string | null> {
+  if (process.env.PRINT_AGENT_SUMATRA_PATH && existsSync(process.env.PRINT_AGENT_SUMATRA_PATH)) {
+    return process.env.PRINT_AGENT_SUMATRA_PATH
+  }
+
+  const cacheDir = join(
+    process.env.LOCALAPPDATA || tmpdir(),
+    "IntercomPrintAgent"
+  )
+  const extractedPath = join(cacheDir, "SumatraPDF-3.4.6-32.exe")
+
+  // Candidate paths: alongside CJS bundle / pkg snapshot / exe directory
+  const candidates = [
+    join(typeof __dirname !== "undefined" ? __dirname : process.cwd(), "SumatraPDF-3.4.6-32.exe"),
+    join(dirname(process.execPath), "SumatraPDF-3.4.6-32.exe"),
+  ]
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      const isPkgSnapshot = Boolean((process as unknown as { pkg?: unknown }).pkg)
+      if (!isPkgSnapshot) {
+        return candidate
+      }
+      if (!existsSync(extractedPath)) {
+        await mkdir(cacheDir, { recursive: true })
+        await copyFile(candidate, extractedPath)
+      }
+      return extractedPath
+    }
+  }
+
+  return null
+}
+
+/**
  * Executes a thermal 10x15 PDF print job:
  * - DRY_RUN mode: writes the PDF locally for testing without hardware
- * - Windows (`win32`): silent print via `pdf-to-printer` (bundled SumatraPDF → Windows Spooler)
+ * - Windows (`win32`): silent print via embedded SumatraPDF (or pdf-to-printer fallback)
  * - Linux / macOS / Raspberry Pi: silent print via CUPS (`lp`) targeting the USB Dymo 4XL
  */
 export async function executePrintJob(
@@ -72,13 +137,24 @@ export async function executePrintJob(
   await writeFile(tempPath, pdfBuffer)
   try {
     if (process.platform === "win32") {
+      const sumatraExe = await resolveWindowsSumatraExe()
+      if (sumatraExe) {
+        const settings = copies > 1 ? `fit,${copies}x` : "fit"
+        await execFileAsync(
+          sumatraExe,
+          ["-print-to", targetPrinter, "-print-settings", settings, "-silent", tempPath],
+          { timeout: 25_000 }
+        )
+        return { stdout: `Sent via SumatraPDF to "${targetPrinter}" (${copies} copy)` }
+      }
+
       const pdfToPrinter = await import("pdf-to-printer")
       await pdfToPrinter.print(tempPath, {
         printer: targetPrinter,
         scale: "fit",
         copies,
       })
-      return { stdout: `Sent to Windows printer "${targetPrinter}" (${copies} copy)` }
+      return { stdout: `Sent via pdf-to-printer to "${targetPrinter}" (${copies} copy)` }
     }
 
     const media = options.mediaOption || "w288h432"

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { Copy, KeyRound, Plus, Printer, RotateCcw, Send } from "lucide-react"
+import { Copy, Download, KeyRound, Plus, Printer, RotateCcw, Send } from "lucide-react"
+
+const WINDOWS_EXE_URL =
+  "https://github.com/abdekirat/intercom/releases/download/print-agent-latest/intercom-print-agent-win-x64.exe"
 import type { PrintJobSummaryDTO } from "@intercom/shared"
 import { useApp } from "../context/AppContext"
 import { api, ApiError } from "../lib/api"
@@ -100,14 +103,25 @@ export function AdminPrintersPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white cursor-pointer"
-        >
-          <Plus className="h-5 w-5" />
-          Ajouter une imprimante
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={WINDOWS_EXE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-500 transition"
+          >
+            <Download className="h-4 w-4" />
+            Agent Windows (.exe)
+          </a>
+          <button
+            type="button"
+            onClick={() => setShowCreate((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white cursor-pointer"
+          >
+            <Plus className="h-5 w-5" />
+            Ajouter une imprimante
+          </button>
+        </div>
       </div>
 
       {notice && (

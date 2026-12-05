@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
+    "build:exe": "node scripts/build-exe.mjs",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
@@ -19,6 +20,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
+    "@yao-pkg/pkg": "^6.3.2",
+    "esbuild": "^0.25.1",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9"

@@ -1,0 +1,50 @@
+name: Build Windows Print Agent (.exe)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/print-agent/**"
+      - "packages/shared/**"
+      - ".github/workflows/build-print-agent.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pnpm 11.5.2
+        run: npm install -g pnpm@11.5.2
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @intercom/shared and standalone Windows .exe
+        run: |
+          pnpm --filter @intercom/shared build
+          pnpm --filter @intercom/print-agent build:exe
+
+      - name: Publish to GitHub Release (print-agent-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: print-agent-latest
+          name: Intercom Print Agent Windows (.exe)
+          body: |
+            Exécutable autonome Windows 64-bit pour **Intercom WMS** (aucune installation de Node.js, Git ou SumatraPDF requise).
+
+            1. Téléchargez `intercom-print-agent-win-x64.exe` ci-dessous.
+            2. Double-cliquez dessus : l'assistant vous demande l'URL de votre serveur Intercom, votre token `pa_...` et détecte automatiquement votre **Dymo LabelWriter 4XL**.
+            3. La configuration est enregistrée dans `intercom-agent.json` à côté du `.exe` pour les lancements suivants.
+          files: apps/print-agent/dist-exe/intercom-print-agent-win-x64.exe
+          make_latest: true
