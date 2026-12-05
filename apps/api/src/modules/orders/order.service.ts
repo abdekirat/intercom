@@ -230,7 +230,11 @@ export async function syncStoreOrders(storeId: string): Promise<{ synced: number
   }
 
   const apiKey = decryptSecret(store.medusaApiKeyEncrypted, config.ENCRYPTION_KEY)
-  const client = new MedusaV2Client({ baseUrl: store.medusaUrl, apiKey })
+  const client = new MedusaV2Client({
+    baseUrl: store.medusaUrl,
+    apiKey,
+    allowInsecureTls: store.allowInsecureTls,
+  })
   const rawOrders = await client.listOrders(50)
 
   let createdCount = 0
@@ -546,7 +550,11 @@ export async function shipAndPrintOrder(
   if (store.medusaUrl && !store.medusaUrl.includes("demo.medusa.local")) {
     try {
       const apiKey = decryptSecret(store.medusaApiKeyEncrypted, config.ENCRYPTION_KEY)
-      const medusaClient = new MedusaV2Client({ baseUrl: store.medusaUrl, apiKey })
+      const medusaClient = new MedusaV2Client({
+        baseUrl: store.medusaUrl,
+        apiKey,
+        allowInsecureTls: store.allowInsecureTls,
+      })
       await medusaClient.completeOrderShipment({
         medusaOrderId: shippedOrder.medusaOrderId,
         trackingNumber: labelResult.trackingNumber,

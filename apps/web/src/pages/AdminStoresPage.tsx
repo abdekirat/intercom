@@ -29,6 +29,7 @@ const EMPTY_FORM = {
   slug: "",
   color: "#2563eb",
   medusaUrl: "http://localhost:9000",
+  allowInsecureTls: false,
   medusaApiKey: "",
   shippingProvider: "MOCK" as "MOCK" | "COLISSIMO_DIRECT",
   colissimoContractNumber: "",
@@ -110,6 +111,7 @@ export function AdminStoresPage() {
       slug: store.slug,
       color: store.color,
       medusaUrl: store.medusaUrl,
+      allowInsecureTls: Boolean(store.allowInsecureTls),
       medusaApiKey: "", // Leave blank to keep existing encrypted key
       shippingProvider: store.shippingProvider,
       colissimoContractNumber: "",
@@ -168,7 +170,11 @@ export function AdminStoresPage() {
     setErrorMessage(null)
     setStatusMessage(null)
     try {
-      const res = await api.testDraftStoreConnection(form.medusaUrl, form.medusaApiKey)
+      const res = await api.testDraftStoreConnection(
+        form.medusaUrl,
+        form.medusaApiKey,
+        form.allowInsecureTls
+      )
       setStatusMessage(
         `Connexion Medusa v2 validée ! (${res.orderCountSample} commande(s) détectée(s) sur ce backend).`
       )
@@ -256,6 +262,7 @@ export function AdminStoresPage() {
           slug: form.slug,
           color: form.color,
           medusaUrl: form.medusaUrl,
+          allowInsecureTls: form.allowInsecureTls,
           ...(form.medusaApiKey.trim() ? { medusaApiKey: form.medusaApiKey.trim() } : {}),
           shippingProvider: form.shippingProvider,
           ...(form.colissimoContractNumber.trim()
@@ -278,6 +285,7 @@ export function AdminStoresPage() {
           slug: form.slug,
           color: form.color,
           medusaUrl: form.medusaUrl,
+          allowInsecureTls: form.allowInsecureTls,
           medusaApiKey: form.medusaApiKey.trim(),
           shippingProvider: form.shippingProvider,
           colissimoContractNumber: form.colissimoContractNumber.trim() || undefined,
@@ -656,9 +664,17 @@ export function AdminStoresPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200">
-            <span className="text-xs text-slate-600">
-              Vérifiez la connexion avant d'enregistrer pour valider immédiatement l'URL et la clé <code>sk_...</code> :
-            </span>
+            <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.allowInsecureTls}
+                onChange={(e) => setForm({ ...form, allowInsecureTls: e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>
+                Accepter un certificat SSL auto-signé (serveur préprod / staging uniquement)
+              </span>
+            </label>
             <button
               type="button"
               disabled={testingDraft || !form.medusaUrl || !form.medusaApiKey}

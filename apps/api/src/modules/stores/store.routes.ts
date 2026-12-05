@@ -44,6 +44,7 @@ function serializeStore(
     slug: string
     color: string
     medusaUrl: string
+    allowInsecureTls: boolean
     isActive: boolean
     shippingProvider: "COLISSIMO_DIRECT" | "MOCK"
     colissimoProductCode: string
@@ -69,6 +70,7 @@ function serializeStore(
     slug: store.slug,
     color: store.color,
     medusaUrl: store.medusaUrl,
+    allowInsecureTls: store.allowInsecureTls,
     isActive: store.isActive,
     shippingProvider: store.shippingProvider,
     colissimoProductCode: store.colissimoProductCode,
@@ -115,12 +117,14 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       .object({
         medusaUrl: z.string().url(),
         medusaApiKey: z.string().min(4),
+        allowInsecureTls: z.boolean().optional().default(false),
       })
       .parse(request.body)
 
     const client = new MedusaV2Client({
       baseUrl: body.medusaUrl,
       apiKey: body.medusaApiKey,
+      allowInsecureTls: body.allowInsecureTls,
     })
     try {
       return await client.testConnection()
@@ -147,6 +151,7 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
         slug: body.slug,
         color: body.color,
         medusaUrl: body.medusaUrl.replace(/\/+$/, ""),
+        allowInsecureTls: body.allowInsecureTls,
         medusaApiKeyEncrypted: encryptSecret(body.medusaApiKey.trim(), config.ENCRYPTION_KEY),
         webhookSecretEncrypted: encryptSecret(webhookSecret, config.ENCRYPTION_KEY),
         shippingProvider: body.shippingProvider,
@@ -248,6 +253,7 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       if (body.slug !== undefined) data.slug = body.slug
       if (body.color !== undefined) data.color = body.color
       if (body.medusaUrl !== undefined) data.medusaUrl = body.medusaUrl.replace(/\/+$/, "")
+      if (body.allowInsecureTls !== undefined) data.allowInsecureTls = body.allowInsecureTls
       if (body.isActive !== undefined) data.isActive = body.isActive
       if (body.syncIntervalSec !== undefined) data.syncIntervalSec = body.syncIntervalSec
       if (body.shippingProvider !== undefined) data.shippingProvider = body.shippingProvider
@@ -298,7 +304,11 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       }
       const store = await prisma.store.findUniqueOrThrow({ where: { id: request.params.id } })
       const apiKey = decryptSecret(store.medusaApiKeyEncrypted, config.ENCRYPTION_KEY)
-      const client = new MedusaV2Client({ baseUrl: store.medusaUrl, apiKey })
+      const client = new MedusaV2Client({
+        baseUrl: store.medusaUrl,
+        apiKey,
+        allowInsecureTls: store.allowInsecureTls,
+      })
       try {
         return await client.testConnection()
       } catch (err) {

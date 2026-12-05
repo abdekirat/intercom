@@ -72,6 +72,7 @@ model Store {
   slug                             String           @unique
   color                            String           @default("#2563eb")
   medusaUrl                        String
+  allowInsecureTls                 Boolean          @default(false)
   medusaApiKeyEncrypted            String
   webhookSecretEncrypted           String
   isActive                         Boolean          @default(true)

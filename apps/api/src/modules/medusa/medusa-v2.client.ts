@@ -1,3 +1,4 @@
+import https from "node:https"
 import type { RawMedusaOrder } from "./medusa-v2.mapper.js"
 
 const MEDUSA_ORDER_FIELDS = [
@@ -20,6 +21,7 @@ const MEDUSA_ORDER_FIELDS = [
 export interface MedusaV2ClientOptions {
   baseUrl: string
   apiKey: string
+  allowInsecureTls?: boolean
   fetchFn?: typeof fetch
 }
 
@@ -29,9 +31,51 @@ export interface MedusaShipmentResult {
   shipped: boolean
 }
 
+function insecureHttpsRequest(
+  url: string,
+  options: { method: string; headers: Record<string, string>; body?: string; timeoutMs: number }
+): Promise<{ ok: boolean; status: number; statusText: string; text: () => Promise<string>; json: () => Promise<unknown> }> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      url,
+      {
+        method: options.method,
+        headers: options.headers,
+        rejectUnauthorized: false,
+        timeout: options.timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on("data", (chunk: Buffer) => chunks.push(chunk))
+        res.on("end", () => {
+          const raw = Buffer.concat(chunks).toString("utf8")
+          const status = res.statusCode ?? 500
+          const statusText = res.statusMessage ?? ""
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            statusText,
+            text: async () => raw,
+            json: async () => JSON.parse(raw),
+          })
+        })
+      }
+    )
+    req.on("timeout", () => {
+      req.destroy(new Error("Délai d'attente dépassé (15s)"))
+    })
+    req.on("error", reject)
+    if (options.body) {
+      req.write(options.body)
+    }
+    req.end()
+  })
+}
+
 export class MedusaV2Client {
   private readonly baseUrl: string
   private readonly authHeader: string
+  private readonly allowInsecureTls: boolean
   private readonly fetchFn: typeof fetch
 
   constructor(options: MedusaV2ClientOptions) {
@@ -40,26 +84,51 @@ export class MedusaV2Client {
     // Medusa v2 secret API keys (sk_...) MUST use HTTP Basic auth (`Basic base64(sk_...:)`)
     const encoded = Buffer.from(`${cleanKey}:`, "utf8").toString("base64")
     this.authHeader = `Basic ${encoded}`
+    this.allowInsecureTls = Boolean(options.allowInsecureTls)
     this.fetchFn = options.fetchFn ?? fetch
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const url = `${this.baseUrl}${path}`
-    let response: Response
+    const headers: Record<string, string> = {
+      Authorization: this.authHeader,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...((init.headers as Record<string, string> | undefined) ?? {}),
+    }
+
+    let response: {
+      ok: boolean
+      status: number
+      statusText: string
+      text: () => Promise<string>
+      json: () => Promise<unknown>
+    }
+
     try {
-      response = await this.fetchFn(url, {
-        ...init,
-        signal: init.signal ?? AbortSignal.timeout(15_000),
-        headers: {
-          Authorization: this.authHeader,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          ...(init.headers ?? {}),
-        },
-      })
+      if (this.allowInsecureTls && url.startsWith("https://") && this.fetchFn === fetch) {
+        response = await insecureHttpsRequest(url, {
+          method: init.method ?? "GET",
+          headers,
+          body: typeof init.body === "string" ? init.body : undefined,
+          timeoutMs: 15_000,
+        })
+      } else {
+        response = await this.fetchFn(url, {
+          ...init,
+          signal: init.signal ?? AbortSignal.timeout(15_000),
+          headers,
+        })
+      }
     } catch (err) {
+      const cause = (err as { cause?: { code?: string; message?: string } })?.cause
+      const detail = cause?.message || cause?.code || (err as Error).message
+      const tlsHint =
+        /cert|ssl|tls|self[- ]signed|unable to verify/i.test(detail)
+          ? ' — Activez la case "Accepter un certificat SSL auto-signé (préprod)" ci-dessous.'
+          : ""
       throw new Error(
-        `Impossible de joindre le backend Medusa v2 (${this.baseUrl}) : ${(err as Error).message}`
+        `Impossible de joindre le backend Medusa v2 (${this.baseUrl}) : ${detail}${tlsHint}`
       )
     }
 
@@ -136,7 +205,10 @@ export class MedusaV2Client {
 
     if (unshippedFulfillment) {
       fulfillmentId = unshippedFulfillment.id
-    } else if (activeFulfillments.length > 0 && activeFulfillments.every((f) => Boolean(f.shipped_at))) {
+    } else if (
+      activeFulfillments.length > 0 &&
+      activeFulfillments.every((f) => Boolean(f.shipped_at))
+    ) {
       return {
         fulfillmentId: activeFulfillments[0]!.id,
         createdFulfillment: false,
