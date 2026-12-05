@@ -16,7 +16,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   const origins = config.CORS_ORIGIN.split(",").map((s) => s.trim())
   await app.register(cors, {
-    origin: origins,
+    origin: origins.includes("*") ? true : origins,
     credentials: true,
   })
   await app.register(cookie)

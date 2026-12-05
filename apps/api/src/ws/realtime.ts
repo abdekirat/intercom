@@ -28,7 +28,7 @@ export class RealtimeHub {
     const origins = config.CORS_ORIGIN.split(",").map((s) => s.trim())
     this.io = new Server<ClientToHubEvents, HubToClientEvents>(httpServer, {
       cors: {
-        origin: origins,
+        origin: origins.includes("*") ? true : origins,
         credentials: true,
       },
       transports: ["websocket", "polling"],

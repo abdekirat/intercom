@@ -17,4 +17,4 @@ RUN pnpm --filter @intercom/shared build \
   && pnpm --filter @intercom/api build
 
 EXPOSE 4000
-CMD ["sh", "-c", "pnpm --filter @intercom/api db:push && node apps/api/dist/index.js"]
+CMD ["sh", "-c", "pnpm --filter @intercom/api db:push && if [ \"$AUTO_SEED\" = \"true\" ]; then pnpm --filter @intercom/api db:seed; fi && node apps/api/dist/index.js"]
