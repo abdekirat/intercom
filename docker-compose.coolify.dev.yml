@@ -1,0 +1,107 @@
+# =============================================================================
+# docker-compose.coolify.dev.yml — Environnement DEV tout-en-un Coolify (IP brute HTTP)
+#
+# Déploiement en 1 seule ressource Git dans Coolify (Raw Compose Deployment) :
+# inclut PostgreSQL embarqué + Hub API + PWA Tactile (Nginx proxy /api + /socket.io).
+#
+# Par défaut, exposé sur http://${APP_DOMAIN:-141.94.246.150}:${WEB_PORT:-8088}
+# afin de ne jamais entrer en conflit avec un autre projet sur le port 80.
+# (Activez ENABLE_TRAEFIK=true si vous voulez aussi le router sur le port 80 via Traefik.)
+#
+# Variables configurables dans l'UI Coolify :
+#   APP_DOMAIN              -> IP publique du VPS (défaut: 141.94.246.150)
+#   WEB_PORT                -> Port public HTTP (défaut: 8088)
+#   ROUTER_PREFIX           -> Préfixe unique Traefik (défaut: intercomdev)
+#   ENABLE_TRAEFIK          -> true pour exposer aussi sur http://${APP_DOMAIN} (défaut: false)
+#   ADMIN_DEFAULT_EMAIL     -> admin@intercom.local
+#   ADMIN_DEFAULT_PASSWORD  -> admin1234
+#   SEED_DEMO               -> false (mettre true pour injecter les 2 boutiques de démo)
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-intercom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intercom_dev_pg}
+      POSTGRES_DB: ${POSTGRES_DB:-intercom}
+    volumes:
+      - intercom_pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intercom} -d ${POSTGRES_DB:-intercom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    image: ${COOLIFY_RESOURCE_UUID:-intercom_dev}_api:latest
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    pull_policy: never
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-intercom}:${POSTGRES_PASSWORD:-intercom_dev_pg}@postgres:5432/${POSTGRES_DB:-intercom}?schema=public
+      PORT: 4000
+      HOST: 0.0.0.0
+      NODE_ENV: production
+      CORS_ORIGIN: "*"
+      HUB_PUBLIC_URL: http://${APP_DOMAIN:-141.94.246.150}:${WEB_PORT:-8088}
+      JWT_SECRET: ${JWT_SECRET:-dev-intercom-jwt-secret-change-me-in-coolify-ui-0123456789}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      ADMIN_DEFAULT_EMAIL: ${ADMIN_DEFAULT_EMAIL:-admin@intercom.local}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_DEFAULT_PASSWORD:-admin1234}
+      ORDER_LOCK_TTL_MINUTES: ${ORDER_LOCK_TTL_MINUTES:-30}
+      DEFAULT_SYNC_INTERVAL_SEC: ${DEFAULT_SYNC_INTERVAL_SEC:-90}
+    networks:
+      - internal
+      - coolify
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  web:
+    image: ${COOLIFY_RESOURCE_UUID:-intercom_dev}_web:latest
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ""
+    pull_policy: never
+    restart: always
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8088}:80"
+    networks:
+      - internal
+      - coolify
+    labels:
+      - traefik.enable=${ENABLE_TRAEFIK:-false}
+      - traefik.docker.network=coolify
+      - "traefik.http.routers.${ROUTER_PREFIX:-intercomdev}-web.rule=Host(`${APP_DOMAIN:-141.94.246.150}`)"
+      - traefik.http.routers.${ROUTER_PREFIX:-intercomdev}-web.entrypoints=http
+      - traefik.http.routers.${ROUTER_PREFIX:-intercomdev}-web.priority=5
+      - traefik.http.routers.${ROUTER_PREFIX:-intercomdev}-web.service=${ROUTER_PREFIX:-intercomdev}-web
+      - traefik.http.services.${ROUTER_PREFIX:-intercomdev}-web.loadbalancer.server.port=80
+
+networks:
+  internal:
+    driver: bridge
+  coolify:
+    external: true
+
+volumes:
+  intercom_pgdata:
