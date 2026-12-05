@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout"
 import { AppProvider, useApp } from "./context/AppContext"
 import { AdminPrintersPage } from "./pages/AdminPrintersPage"
 import { AdminStoresPage } from "./pages/AdminStoresPage"
+import { GuidePage } from "./pages/GuidePage"
 import { LoginPage } from "./pages/LoginPage"
 import { PickingPage } from "./pages/PickingPage"
 import { QueuePage } from "./pages/QueuePage"
@@ -29,6 +30,7 @@ function AppRoutes() {
         <Route path="/orders/:orderId" element={<PickingPage />} />
         <Route path="/admin/stores" element={<AdminStoresPage />} />
         <Route path="/admin/printers" element={<AdminPrintersPage />} />
+        <Route path="/guide" element={<GuidePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom"
 import {
+  BookOpen,
   LogOut,
   PackageCheck,
   Printer,
@@ -73,6 +74,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <span className="hidden sm:inline">Imprimantes</span>
                 </Link>
               )}
+              <Link to="/guide" className={navLinkClass("/guide")}>
+                <BookOpen className="h-4 w-4" />
+                <span className="hidden sm:inline">Guide</span>
+              </Link>
             </nav>
           </div>
 
