@@ -28,7 +28,7 @@ jobs:
         run: npm install -g pnpm@11.5.2
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter @intercom/shared... --filter @intercom/print-agent...
 
       - name: Build @intercom/shared and standalone Windows .exe
         run: |
