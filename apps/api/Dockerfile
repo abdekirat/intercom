@@ -14,10 +14,11 @@ RUN pnpm install --frozen-lockfile --filter @intercom/shared... --filter @interc
 
 COPY packages/shared packages/shared
 COPY apps/api apps/api
+RUN chmod +x apps/api/docker-entrypoint.sh
 
 RUN pnpm --filter @intercom/shared build \
   && pnpm --filter @intercom/api db:generate \
   && pnpm --filter @intercom/api build
 
 EXPOSE 4000
-CMD ["sh", "-c", "pnpm --filter @intercom/api db:push && if [ \"$AUTO_SEED\" = \"true\" ]; then pnpm --filter @intercom/api db:seed; fi && node apps/api/dist/index.js"]
+CMD ["/app/apps/api/docker-entrypoint.sh"]

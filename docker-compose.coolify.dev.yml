@@ -2,24 +2,13 @@
 # docker-compose.coolify.dev.yml — Environnement DEV tout-en-un Coolify (IP brute HTTP)
 #
 # Déploiement en 1 seule ressource Git dans Coolify (Raw Compose Deployment) :
-# inclut PostgreSQL embarqué + Hub API + PWA Tactile (Nginx proxy /api + /socket.io).
+# inclut PostgreSQL embarqué (`intercom-db`) + Hub API + PWA Tactile.
 #
-# Par défaut, exposé sur http://${APP_DOMAIN:-141.94.246.150}:${WEB_PORT:-8088}
-# afin de ne jamais entrer en conflit avec un autre projet sur le port 80.
-# (Activez ENABLE_TRAEFIK=true si vous voulez aussi le router sur le port 80 via Traefik.)
-#
-# Variables configurables dans l'UI Coolify :
-#   APP_DOMAIN              -> IP publique du VPS (défaut: 141.94.246.150)
-#   WEB_PORT                -> Port public HTTP (défaut: 8088)
-#   ROUTER_PREFIX           -> Préfixe unique Traefik (défaut: intercomdev)
-#   ENABLE_TRAEFIK          -> true pour exposer aussi sur http://${APP_DOMAIN} (défaut: false)
-#   ADMIN_DEFAULT_EMAIL     -> admin@intercom.local
-#   ADMIN_DEFAULT_PASSWORD  -> admin1234
-#   SEED_DEMO               -> false (mettre true pour injecter les 2 boutiques de démo)
+# Accessible sur http://${APP_DOMAIN:-141.94.246.150}:${WEB_PORT:-8088}
 # =============================================================================
 
 services:
-  postgres:
+  intercom-db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -27,7 +16,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intercom_dev_pg}
       POSTGRES_DB: ${POSTGRES_DB:-intercom}
     volumes:
-      - intercom_pgdata:/var/lib/postgresql/data
+      - intercom_db_data:/var/lib/postgresql/data
     networks:
       - internal
     healthcheck:
@@ -44,10 +33,14 @@ services:
     pull_policy: never
     restart: always
     depends_on:
-      postgres:
+      intercom-db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-intercom}:${POSTGRES_PASSWORD:-intercom_dev_pg}@postgres:5432/${POSTGRES_DB:-intercom}?schema=public
+      DB_HOST: intercom-db
+      DB_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-intercom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intercom_dev_pg}
+      POSTGRES_DB: ${POSTGRES_DB:-intercom}
       PORT: 4000
       HOST: 0.0.0.0
       NODE_ENV: production
@@ -104,4 +97,4 @@ networks:
     external: true
 
 volumes:
-  intercom_pgdata:
+  intercom_db_data:
