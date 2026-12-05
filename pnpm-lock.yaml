@@ -72,6 +72,9 @@ importers:
       dotenv:
         specifier: ^16.4.7
         version: 16.6.1
+      pdf-to-printer:
+        specifier: ^5.8.1
+        version: 5.8.1
       socket.io-client:
         specifier: ^4.8.1
         version: 4.8.4
@@ -2392,6 +2395,9 @@ packages:
   pathval@2.0.1:
     resolution: {integrity: sha512-//nshmD55c46FuFw26xV/xFAaB5HF9Xdap7HJBBnrKdAd6/GxDBaNA1870O79+9ueg61cZLSVc+OaFlfmObYVQ==}
     engines: {node: '>= 14.16'}
+
+  pdf-to-printer@5.8.1:
+    resolution: {integrity: sha512-bVMrGbBiVw8G/z0b28DhMguoJa8rqbVcbfLtpQzGUJ7eaq188JA2AxsFeuFQwWxAvMCa1Hyh8vXc2QybQVrPrw==}
 
   pdfkit@0.17.2:
     resolution: {integrity: sha512-UnwF5fXy08f0dnp4jchFYAROKMNTaPqb/xgR8GtCzIcqoTnbOqtp3bwKvO4688oHI6vzEEs8Q6vqqEnC5IUELw==}
@@ -5405,6 +5411,8 @@ snapshots:
   pathe@2.0.3: {}
 
   pathval@2.0.1: {}
+
+  pdf-to-printer@5.8.1: {}
 
   pdfkit@0.17.2:
     dependencies:

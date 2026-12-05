@@ -13,6 +13,7 @@
   "dependencies": {
     "@intercom/shared": "workspace:*",
     "dotenv": "^16.4.7",
+    "pdf-to-printer": "^5.8.1",
     "socket.io-client": "^4.8.1",
     "zod": "^3.24.2"
   },

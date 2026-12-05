@@ -19,9 +19,29 @@ export interface PrintExecutionResult {
   stdout?: string
 }
 
+export async function listSystemPrinters(): Promise<string[]> {
+  if (process.platform === "win32") {
+    const pdfToPrinter = await import("pdf-to-printer")
+    const printers = await pdfToPrinter.getPrinters()
+    return printers.map((p) => p.name)
+  }
+
+  try {
+    const { stdout } = await execFileAsync("lpstat", ["-a"], { timeout: 5_000 })
+    return stdout
+      .split("\n")
+      .map((line) => line.split(" ")[0]?.trim())
+      .filter((name): name is string => Boolean(name))
+  } catch {
+    return []
+  }
+}
+
 /**
- * Executes a thermal 10x15 PDF print job either in DRY_RUN mode (saves the PDF
- * locally for verification) or through CUPS (`lp`) targeting the USB Dymo 4XL.
+ * Executes a thermal 10x15 PDF print job:
+ * - DRY_RUN mode: writes the PDF locally for testing without hardware
+ * - Windows (`win32`): silent print via `pdf-to-printer` (bundled SumatraPDF → Windows Spooler)
+ * - Linux / macOS / Raspberry Pi: silent print via CUPS (`lp`) targeting the USB Dymo 4XL
  */
 export async function executePrintJob(
   job: PrintJobDispatchPayload,
@@ -47,15 +67,26 @@ export async function executePrintJob(
 
   const targetPrinter = job.cupsPrinterName || options.defaultCupsPrinter
   const tempPath = join(tmpdir(), `intercom-label-${safeJobId}.pdf`)
-  const media = options.mediaOption || "w288h432"
+  const copies = Math.max(1, job.copies || 1)
 
   await writeFile(tempPath, pdfBuffer)
   try {
+    if (process.platform === "win32") {
+      const pdfToPrinter = await import("pdf-to-printer")
+      await pdfToPrinter.print(tempPath, {
+        printer: targetPrinter,
+        scale: "fit",
+        copies,
+      })
+      return { stdout: `Sent to Windows printer "${targetPrinter}" (${copies} copy)` }
+    }
+
+    const media = options.mediaOption || "w288h432"
     const args = [
       "-d",
       targetPrinter,
       "-n",
-      String(Math.max(1, job.copies || 1)),
+      String(copies),
       "-o",
       `media=${media}`,
       "-o",
