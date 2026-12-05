@@ -1,0 +1,194 @@
+import type {
+  CreatePrinterInput,
+  CreateStoreInput,
+  PickerOrderDTO,
+  PrintJobSummaryDTO,
+  PrinterSummaryDTO,
+  StoreRole,
+  StoreSummaryDTO,
+  UserSummaryDTO,
+} from "@intercom/shared"
+
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || ""
+const TOKEN_KEY = "intercom_access_token"
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token)
+  } else {
+    localStorage.removeItem(TOKEN_KEY)
+  }
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly details?: Record<string, unknown>
+  ) {
+    super(message)
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getStoredToken()
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(init.body ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...((init.headers as Record<string, string> | undefined) ?? {}),
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    credentials: "include",
+    headers,
+  })
+
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string
+      details?: Record<string, unknown>
+    }
+    throw new ApiError(res.status, body.error || `Erreur HTTP ${res.status}`, body.details)
+  }
+
+  return (await res.json()) as T
+}
+
+export const api = {
+  // Auth
+  listPinUsers: () => request<{ users: Array<{ id: string; name: string }> }>("/api/auth/pin-users"),
+  login: (email: string, password: string) =>
+    request<{ token: string; user: UserSummaryDTO }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  pinLogin: (userId: string, pin: string) =>
+    request<{ token: string; user: UserSummaryDTO }>("/api/auth/pin-login", {
+      method: "POST",
+      body: JSON.stringify({ userId, pin }),
+    }),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  me: () => request<{ user: UserSummaryDTO }>("/api/auth/me"),
+  setMyPrinter: (printerId: string | null) =>
+    request<{ user: UserSummaryDTO }>("/api/auth/me/printer", {
+      method: "PATCH",
+      body: JSON.stringify({ printerId }),
+    }),
+
+  // Users (Admin)
+  listUsers: () => request<{ users: UserSummaryDTO[] }>("/api/users"),
+  createUser: (input: {
+    email: string
+    name: string
+    password: string
+    pin?: string
+    globalRole: "SUPER_ADMIN" | "USER"
+  }) =>
+    request<{ user: UserSummaryDTO }>("/api/users", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  // Stores / Projects
+  listStores: () => request<{ stores: StoreSummaryDTO[] }>("/api/stores"),
+  createStore: (input: CreateStoreInput) =>
+    request<{ store: StoreSummaryDTO; webhookUrl: string; webhookSecret: string }>("/api/stores", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  testStoreConnection: (storeId: string) =>
+    request<{ ok: boolean; orderCountSample: number }>(`/api/stores/${storeId}/test-connection`, {
+      method: "POST",
+    }),
+  syncStore: (storeId: string) =>
+    request<{ synced: number; created: number }>(`/api/stores/${storeId}/sync`, {
+      method: "POST",
+    }),
+  listStoreMembers: (storeId: string) =>
+    request<{
+      members: Array<{ id: string; userId: string; name: string; email: string; role: StoreRole }>
+    }>(`/api/stores/${storeId}/members`),
+  upsertStoreMember: (storeId: string, userId: string, role: StoreRole) =>
+    request<{
+      member: { id: string; userId: string; name: string; email: string; role: StoreRole }
+    }>(`/api/stores/${storeId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ userId, role }),
+    }),
+  removeStoreMember: (storeId: string, userId: string) =>
+    request<{ ok: boolean }>(`/api/stores/${storeId}/members/${userId}`, { method: "DELETE" }),
+
+  // Orders
+  listOrders: (params?: { storeId?: string; status?: string; search?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.storeId) qs.set("storeId", params.storeId)
+    if (params?.status) qs.set("status", params.status)
+    if (params?.search) qs.set("search", params.search)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    return request<{ orders: PickerOrderDTO[] }>(`/api/orders${suffix}`)
+  },
+  getOrder: (orderId: string) => request<{ order: PickerOrderDTO }>(`/api/orders/${orderId}`),
+  lockOrder: (orderId: string) =>
+    request<{ order: PickerOrderDTO }>(`/api/orders/${orderId}/lock`, { method: "POST" }),
+  unlockOrder: (orderId: string) =>
+    request<{ order: PickerOrderDTO }>(`/api/orders/${orderId}/unlock`, { method: "POST" }),
+  checkOrderItem: (orderId: string, itemId: string, checkedQuantity: number) =>
+    request<{ order: PickerOrderDTO }>(`/api/orders/${orderId}/items/${itemId}/check`, {
+      method: "PATCH",
+      body: JSON.stringify({ checkedQuantity }),
+    }),
+  scanBarcode: (orderId: string, code: string) =>
+    request<{ matchedItemId: string; matchedTitle: string; order: PickerOrderDTO }>(
+      `/api/orders/${orderId}/scan`,
+      {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }
+    ),
+  shipOrder: (orderId: string, printerId: string, weightGrams?: number) =>
+    request<{
+      order: PickerOrderDTO
+      printJob: PrintJobSummaryDTO
+      medusaSyncWarning?: string
+    }>(`/api/orders/${orderId}/ship`, {
+      method: "POST",
+      body: JSON.stringify({ printerId, weightGrams }),
+    }),
+  reprintOrder: (orderId: string, printerId: string) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/orders/${orderId}/reprint`, {
+      method: "POST",
+      body: JSON.stringify({ printerId }),
+    }),
+
+  // Printers
+  listPrinters: () => request<{ printers: PrinterSummaryDTO[] }>("/api/printers"),
+  createPrinter: (input: CreatePrinterInput) =>
+    request<{ printer: PrinterSummaryDTO; agentToken?: string }>("/api/printers", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  rotatePrinterToken: (printerId: string) =>
+    request<{ printer: PrinterSummaryDTO; agentToken: string }>(
+      `/api/printers/${printerId}/rotate-token`,
+      { method: "POST" }
+    ),
+  testPrint: (printerId: string) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/printers/${printerId}/test-print`, {
+      method: "POST",
+    }),
+  listPrintJobs: () => request<{ jobs: PrintJobSummaryDTO[] }>("/api/print-jobs"),
+  retryPrintJob: (jobId: string) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/print-jobs/${jobId}/retry`, {
+      method: "POST",
+    }),
+}
+
+export function getLabelPdfUrl(orderId: string): string {
+  return `${API_BASE}/api/orders/${orderId}/label.pdf`
+}

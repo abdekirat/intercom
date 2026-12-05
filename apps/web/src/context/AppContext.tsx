@@ -1,0 +1,153 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
+import { io, type Socket } from "socket.io-client"
+import type {
+  ClientToHubEvents,
+  HubToClientEvents,
+  PrinterSummaryDTO,
+  StoreSummaryDTO,
+  UserSummaryDTO,
+} from "@intercom/shared"
+import { api, getStoredToken, setStoredToken } from "../lib/api"
+
+type AppSocket = Socket<HubToClientEvents, ClientToHubEvents>
+
+interface AppContextValue {
+  user: UserSummaryDTO | null
+  loading: boolean
+  stores: StoreSummaryDTO[]
+  printers: PrinterSummaryDTO[]
+  activePrinterId: string | null
+  wsConnected: boolean
+  socket: AppSocket | null
+  loginWithUser: (token: string, user: UserSummaryDTO) => void
+  logout: () => Promise<void>
+  refreshStores: () => Promise<void>
+  refreshPrinters: () => Promise<void>
+  selectPrinter: (printerId: string) => Promise<void>
+}
+
+const AppContext = createContext<AppContextValue | null>(null)
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<UserSummaryDTO | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [stores, setStores] = useState<StoreSummaryDTO[]>([])
+  const [printers, setPrinters] = useState<PrinterSummaryDTO[]>([])
+  const [socket, setSocket] = useState<AppSocket | null>(null)
+  const [wsConnected, setWsConnected] = useState(false)
+
+  const refreshStores = useCallback(async () => {
+    const res = await api.listStores()
+    setStores(res.stores)
+  }, [])
+
+  const refreshPrinters = useCallback(async () => {
+    const res = await api.listPrinters()
+    setPrinters(res.printers)
+  }, [])
+
+  // Restore existing session on load
+  useEffect(() => {
+    let active = true
+    api
+      .me()
+      .then((res) => {
+        if (active) setUser(res.user)
+      })
+      .catch(() => {
+        if (active) setUser(null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Load stores, printers, and open real-time Socket.IO connection once authenticated
+  useEffect(() => {
+    if (!user) {
+      setStores([])
+      setPrinters([])
+      setSocket((prev) => {
+        prev?.disconnect()
+        return null
+      })
+      setWsConnected(false)
+      return
+    }
+
+    void refreshStores()
+    void refreshPrinters()
+
+    const wsUrl = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin
+    const token = getStoredToken()
+    const nextSocket: AppSocket = io(wsUrl, {
+      auth: token ? { token } : undefined,
+      withCredentials: true,
+      transports: ["websocket", "polling"],
+    })
+
+    nextSocket.on("connect", () => setWsConnected(true))
+    nextSocket.on("disconnect", () => setWsConnected(false))
+    nextSocket.on("printer:status", ({ printerId, status, lastSeenAt }) => {
+      setPrinters((prev) =>
+        prev.map((p) => (p.id === printerId ? { ...p, status, lastSeenAt } : p))
+      )
+    })
+
+    setSocket(nextSocket)
+    return () => {
+      nextSocket.disconnect()
+    }
+  }, [user?.id, refreshStores, refreshPrinters])
+
+  const loginWithUser = useCallback((token: string, nextUser: UserSummaryDTO) => {
+    setStoredToken(token)
+    setUser(nextUser)
+  }, [])
+
+  const logout = useCallback(async () => {
+    await api.logout().catch(() => {})
+    setStoredToken(null)
+    setUser(null)
+  }, [])
+
+  const selectPrinter = useCallback(async (printerId: string) => {
+    const res = await api.setMyPrinter(printerId)
+    setUser(res.user)
+  }, [])
+
+  const activePrinterId =
+    user?.defaultPrinterId && printers.some((p) => p.id === user.defaultPrinterId)
+      ? user.defaultPrinterId
+      : printers[0]?.id ?? null
+
+  return (
+    <AppContext.Provider
+      value={{
+        user,
+        loading,
+        stores,
+        printers,
+        activePrinterId,
+        wsConnected,
+        socket,
+        loginWithUser,
+        logout,
+        refreshStores,
+        refreshPrinters,
+        selectPrinter,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  )
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error("useApp must be used inside AppProvider")
+  return ctx
+}

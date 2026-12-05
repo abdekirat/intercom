@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GlobalRole {
+  SUPER_ADMIN
+  USER
+}
+
+enum StoreRole {
+  STORE_ADMIN
+  MANAGER
+  PREPARER
+}
+
+enum OrderStatus {
+  PENDING
+  PICKING
+  PACKED
+  SHIPPED
+  CANCELED
+}
+
+enum ShippingProvider {
+  COLISSIMO_DIRECT
+  MOCK
+}
+
+enum PrinterDriver {
+  AGENT_CUPS
+  PRINTNODE
+}
+
+enum PrinterStatus {
+  ONLINE
+  OFFLINE
+}
+
+enum PrintJobStatus {
+  QUEUED
+  SENT
+  PRINTED
+  FAILED
+}
+
+model User {
+  id               String            @id @default(cuid())
+  email            String            @unique
+  name             String
+  passwordHash     String
+  pinHash          String?
+  globalRole       GlobalRole        @default(USER)
+  defaultPrinterId String?
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  defaultPrinter Printer?          @relation("UserDefaultPrinter", fields: [defaultPrinterId], references: [id], onDelete: SetNull)
+  memberships    StoreMembership[]
+  lockedOrders   Order[]           @relation("OrderLockedBy")
+  printJobs      PrintJob[]
+}
+
+model Store {
+  id                               String           @id @default(cuid())
+  name                             String
+  slug                             String           @unique
+  color                            String           @default("#2563eb")
+  medusaUrl                        String
+  medusaApiKeyEncrypted            String
+  webhookSecretEncrypted           String
+  isActive                         Boolean          @default(true)
+  syncIntervalSec                  Int              @default(90)
+  lastSyncedAt                     DateTime?
+
+  // Per-store Colissimo / shipping configuration
+  shippingProvider                 ShippingProvider @default(MOCK)
+  colissimoContractNumberEncrypted String?
+  colissimoPasswordEncrypted       String?
+  colissimoProductCode             String           @default("DOM")
+  senderAddressJson                Json
+
+  createdAt                        DateTime         @default(now())
+  updatedAt                        DateTime         @updatedAt
+
+  memberships StoreMembership[]
+  orders      Order[]
+}
+
+model StoreMembership {
+  id        String    @id @default(cuid())
+  userId    String
+  storeId   String
+  role      StoreRole @default(PREPARER)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, storeId])
+  @@index([storeId])
+}
+
+model Order {
+  id                   String      @id @default(cuid())
+  storeId              String
+  medusaOrderId        String
+  displayId            String
+  status               OrderStatus @default(PENDING)
+  customerName         String
+  customerEmail        String?
+  shippingAddressJson  Json
+  shippingMethod       String?
+  deliveryNotes        String?
+  estimatedWeightGrams Int         @default(500)
+  finalWeightGrams     Int?
+  lockedByUserId       String?
+  lockedAt             DateTime?
+  trackingNumber       String?
+  trackingUrl          String?
+  labelPdfBase64       String?     @db.Text
+  shippedAt            DateTime?
+  medusaCreatedAt      DateTime
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  store     Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  lockedBy  User?       @relation("OrderLockedBy", fields: [lockedByUserId], references: [id], onDelete: SetNull)
+  items     OrderItem[]
+  printJobs PrintJob[]
+
+  @@unique([storeId, medusaOrderId])
+  @@index([storeId, status])
+  @@index([lockedByUserId])
+}
+
+model OrderItem {
+  id               String  @id @default(cuid())
+  orderId          String
+  medusaLineItemId String
+  title            String
+  variantTitle     String?
+  sku              String?
+  barcode          String?
+  thumbnail        String?
+  quantity         Int
+  checkedQuantity  Int     @default(0)
+  weightGrams      Int?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, medusaLineItemId])
+  @@index([orderId])
+}
+
+model Printer {
+  id                       String        @id @default(cuid())
+  name                     String
+  location                 String        @default("Poste principal")
+  driver                   PrinterDriver @default(AGENT_CUPS)
+  agentTokenHash           String?       @unique
+  cupsPrinterName          String?
+  printNodePrinterId       Int?
+  printNodeApiKeyEncrypted String?
+  status                   PrinterStatus @default(OFFLINE)
+  lastSeenAt               DateTime?
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+
+  defaultForUsers User[]     @relation("UserDefaultPrinter")
+  printJobs       PrintJob[]
+}
+
+model PrintJob {
+  id                String         @id @default(cuid())
+  orderId           String?
+  printerId         String
+  requestedByUserId String?
+  status            PrintJobStatus @default(QUEUED)
+  pdfBase64         String         @db.Text
+  errorMessage      String?
+  attempts          Int            @default(0)
+  createdAt         DateTime       @default(now())
+  completedAt       DateTime?
+
+  order       Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  printer     Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  requestedBy User?   @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([printerId, status])
+  @@index([orderId])
+}
