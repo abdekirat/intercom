@@ -1,0 +1,76 @@
+# =============================================================================
+# docker-compose.ip.yml — Déploiement Coolify sur IP brute (mode Dev / Test)
+#
+# Aucun nom de domaine, aucun DNS et aucun certificat Let's Encrypt requis !
+# Tout passe par un seul port : http://<IP_DU_VPS>:8080
+#   - Interface PWA      : http://<IP_DU_VPS>:8080
+#   - Hub API & Webhooks : http://<IP_DU_VPS>:8080/api/...
+#   - WebSocket & Agent  : http://<IP_DU_VPS>:8080 (Socket.IO /print-agent)
+#   - Healthcheck        : http://<IP_DU_VPS>:8080/health
+#
+# Variables recommandées dans Coolify :
+#   PUBLIC_IP               = <IP publique de ton VPS> (ex: 51.210.14.82)
+#   WEB_PORT                = 8080
+#   ADMIN_DEFAULT_EMAIL     = admin@intercom.local
+#   ADMIN_DEFAULT_PASSWORD  = admin1234
+#   SEED_DEMO               = false
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-intercom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intercom_dev_pg}
+      POSTGRES_DB: ${POSTGRES_DB:-intercom}
+    volumes:
+      - intercom_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intercom} -d ${POSTGRES_DB:-intercom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-intercom}:${POSTGRES_PASSWORD:-intercom_dev_pg}@postgres:5432/${POSTGRES_DB:-intercom}?schema=public
+      PORT: 4000
+      HOST: 0.0.0.0
+      NODE_ENV: production
+      CORS_ORIGIN: "*"
+      HUB_PUBLIC_URL: http://${PUBLIC_IP:-localhost}:${WEB_PORT:-8080}
+      JWT_SECRET: ${JWT_SECRET:-dev-intercom-jwt-secret-change-me-in-production-64-chars}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      ADMIN_DEFAULT_EMAIL: ${ADMIN_DEFAULT_EMAIL:-admin@intercom.local}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_DEFAULT_PASSWORD:-admin1234}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ""
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  intercom_pgdata:

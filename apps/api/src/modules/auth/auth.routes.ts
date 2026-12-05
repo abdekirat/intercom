@@ -95,7 +95,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     reply.setCookie("intercom_token", token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: config.NODE_ENV === "production",
+      secure: config.HUB_PUBLIC_URL.startsWith("https://"),
       path: "/",
       maxAge: 60 * 60 * 24,
     })
@@ -128,7 +128,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     reply.setCookie("intercom_token", token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: config.NODE_ENV === "production",
+      secure: config.HUB_PUBLIC_URL.startsWith("https://"),
       path: "/",
       maxAge: 60 * 60 * 24,
     })
