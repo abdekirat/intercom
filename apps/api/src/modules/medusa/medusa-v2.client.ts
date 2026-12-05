@@ -35,29 +35,43 @@ export class MedusaV2Client {
   private readonly fetchFn: typeof fetch
 
   constructor(options: MedusaV2ClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, "")
-    // Medusa v2 secret API keys (sk_...) use HTTP Basic auth with key as username
-    const encoded = Buffer.from(`${options.apiKey}:`, "utf8").toString("base64")
+    this.baseUrl = options.baseUrl.trim().replace(/\/+$/, "")
+    const cleanKey = options.apiKey.trim()
+    // Medusa v2 secret API keys (sk_...) MUST use HTTP Basic auth (`Basic base64(sk_...:)`)
+    const encoded = Buffer.from(`${cleanKey}:`, "utf8").toString("base64")
     this.authHeader = `Basic ${encoded}`
     this.fetchFn = options.fetchFn ?? fetch
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const url = `${this.baseUrl}${path}`
-    const response = await this.fetchFn(url, {
-      ...init,
-      headers: {
-        Authorization: this.authHeader,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        ...(init.headers ?? {}),
-      },
-    })
+    let response: Response
+    try {
+      response = await this.fetchFn(url, {
+        ...init,
+        signal: init.signal ?? AbortSignal.timeout(15_000),
+        headers: {
+          Authorization: this.authHeader,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ...(init.headers ?? {}),
+        },
+      })
+    } catch (err) {
+      throw new Error(
+        `Impossible de joindre le backend Medusa v2 (${this.baseUrl}) : ${(err as Error).message}`
+      )
+    }
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => "")
+      if (response.status === 401 || response.status === 403) {
+        throw new Error(
+          `Authentification Medusa v2 refusée (${response.status}). Vérifiez que vous utilisez bien une Secret API Key valide (commençant par sk_).`
+        )
+      }
       throw new Error(
-        `Medusa v2 API error (${response.status} ${response.statusText}) on ${path}: ${errorBody.slice(0, 300)}`
+        `Erreur API Medusa v2 (${response.status} ${response.statusText}) sur ${path}: ${errorBody.slice(0, 300)}`
       )
     }
 

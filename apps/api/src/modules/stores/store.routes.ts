@@ -25,7 +25,11 @@ import {
 } from "../../middleware/auth.js"
 import { MedusaV2Client } from "../medusa/medusa-v2.client.js"
 import type { RawMedusaOrder } from "../medusa/medusa-v2.mapper.js"
-import { syncStoreOrders, upsertOrderFromMedusa } from "../orders/order.service.js"
+import {
+  DomainError,
+  syncStoreOrders,
+  upsertOrderFromMedusa,
+} from "../orders/order.service.js"
 
 const WebhookBodySchema = z.object({
   event: z.string().default("order.placed"),
@@ -102,6 +106,29 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
     return { stores: stores.map((s) => serializeStore(s, user)) }
   })
 
+  // Test a draft Medusa v2 URL + Secret API key before creating a store
+  app.post("/api/stores/test-draft", { preHandler: [requireAuth] }, async (request, reply) => {
+    if (request.authUser!.globalRole !== "SUPER_ADMIN") {
+      return reply.status(403).send({ error: "Réservé au Super Admin" })
+    }
+    const body = z
+      .object({
+        medusaUrl: z.string().url(),
+        medusaApiKey: z.string().min(4),
+      })
+      .parse(request.body)
+
+    const client = new MedusaV2Client({
+      baseUrl: body.medusaUrl,
+      apiKey: body.medusaApiKey,
+    })
+    try {
+      return await client.testConnection()
+    } catch (err) {
+      throw new DomainError(502, (err as Error).message)
+    }
+  })
+
   // Create a new Medusa v2 store/project (SUPER_ADMIN only)
   app.post("/api/stores", { preHandler: [requireAuth] }, async (request, reply) => {
     const user = request.authUser!
@@ -109,7 +136,9 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(403).send({ error: "Réservé au Super Admin" })
     }
 
-    const body = CreateStoreSchema.parse(request.body)
+    const body = CreateStoreSchema.extend({
+      autoSync: z.boolean().optional().default(true),
+    }).parse(request.body)
     const webhookSecret = body.webhookSecret ?? generateOpaqueToken("whsec")
 
     const created = await prisma.store.create({
@@ -118,11 +147,11 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
         slug: body.slug,
         color: body.color,
         medusaUrl: body.medusaUrl.replace(/\/+$/, ""),
-        medusaApiKeyEncrypted: encryptSecret(body.medusaApiKey, config.ENCRYPTION_KEY),
+        medusaApiKeyEncrypted: encryptSecret(body.medusaApiKey.trim(), config.ENCRYPTION_KEY),
         webhookSecretEncrypted: encryptSecret(webhookSecret, config.ENCRYPTION_KEY),
         shippingProvider: body.shippingProvider,
         colissimoContractNumberEncrypted: body.colissimoContractNumber
-          ? encryptSecret(body.colissimoContractNumber, config.ENCRYPTION_KEY)
+          ? encryptSecret(body.colissimoContractNumber.trim(), config.ENCRYPTION_KEY)
           : null,
         colissimoPasswordEncrypted: body.colissimoPassword
           ? encryptSecret(body.colissimoPassword, config.ENCRYPTION_KEY)
@@ -138,12 +167,69 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       },
     })
 
+    let initialSync: { synced: number; created: number } | undefined
+    let initialSyncError: string | undefined
+    if (body.autoSync && !created.medusaUrl.includes("demo.medusa.local")) {
+      try {
+        initialSync = await syncStoreOrders(created.id)
+      } catch (err) {
+        initialSyncError = (err as Error).message
+      }
+    }
+
     return reply.status(201).send({
       store: serializeStore(created, user),
       webhookUrl: `${config.HUB_PUBLIC_URL.replace(/\/+$/, "")}/api/webhooks/medusa/${created.id}`,
       webhookSecret,
+      initialSync,
+      initialSyncError,
     })
   })
+
+  // Delete a store/project (SUPER_ADMIN only — useful to clean up demo stores)
+  app.delete<{ Params: { id: string } }>(
+    "/api/stores/:id",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      if (request.authUser!.globalRole !== "SUPER_ADMIN") {
+        return reply.status(403).send({ error: "Réservé au Super Admin" })
+      }
+      await prisma.store.delete({ where: { id: request.params.id } })
+      return { ok: true }
+    }
+  )
+
+  // Retrieve Webhook URL & secret for Medusa v2 subscriber configuration
+  app.get<{ Params: { id: string } }>(
+    "/api/stores/:id/webhook-info",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      if (!assertStoreAccess(request.authUser!, request.params.id, "STORE_ADMIN")) {
+        return reply.status(403).send({ error: "Droits Admin boutique requis" })
+      }
+      const store = await prisma.store.findUniqueOrThrow({ where: { id: request.params.id } })
+      const webhookSecret = decryptSecret(store.webhookSecretEncrypted, config.ENCRYPTION_KEY)
+      const webhookUrl = `${config.HUB_PUBLIC_URL.replace(/\/+$/, "")}/api/webhooks/medusa/${store.id}`
+      return { webhookUrl, webhookSecret }
+    }
+  )
+
+  app.post<{ Params: { id: string } }>(
+    "/api/stores/:id/rotate-webhook-secret",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      if (!assertStoreAccess(request.authUser!, request.params.id, "STORE_ADMIN")) {
+        return reply.status(403).send({ error: "Droits Admin boutique requis" })
+      }
+      const webhookSecret = generateOpaqueToken("whsec")
+      await prisma.store.update({
+        where: { id: request.params.id },
+        data: { webhookSecretEncrypted: encryptSecret(webhookSecret, config.ENCRYPTION_KEY) },
+      })
+      const webhookUrl = `${config.HUB_PUBLIC_URL.replace(/\/+$/, "")}/api/webhooks/medusa/${request.params.id}`
+      return { webhookUrl, webhookSecret }
+    }
+  )
 
   // Update store configuration (STORE_ADMIN or SUPER_ADMIN)
   app.patch<{ Params: { id: string } }>(
@@ -213,8 +299,11 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       const store = await prisma.store.findUniqueOrThrow({ where: { id: request.params.id } })
       const apiKey = decryptSecret(store.medusaApiKeyEncrypted, config.ENCRYPTION_KEY)
       const client = new MedusaV2Client({ baseUrl: store.medusaUrl, apiKey })
-      const result = await client.testConnection()
-      return result
+      try {
+        return await client.testConnection()
+      } catch (err) {
+        throw new DomainError(502, (err as Error).message)
+      }
     }
   )
 
@@ -226,8 +315,12 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       if (!assertStoreAccess(request.authUser!, request.params.id, "MANAGER")) {
         return reply.status(403).send({ error: "Droits Responsable ou Admin requis" })
       }
-      const result = await syncStoreOrders(request.params.id)
-      return result
+      try {
+        return await syncStoreOrders(request.params.id)
+      } catch (err) {
+        if (err instanceof DomainError) throw err
+        throw new DomainError(502, (err as Error).message)
+      }
     }
   )
 

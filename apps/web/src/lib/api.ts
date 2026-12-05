@@ -6,6 +6,7 @@ import type {
   PrinterSummaryDTO,
   StoreRole,
   StoreSummaryDTO,
+  UpdateStoreInput,
   UserSummaryDTO,
 } from "@intercom/shared"
 
@@ -97,11 +98,36 @@ export const api = {
 
   // Stores / Projects
   listStores: () => request<{ stores: StoreSummaryDTO[] }>("/api/stores"),
-  createStore: (input: CreateStoreInput) =>
-    request<{ store: StoreSummaryDTO; webhookUrl: string; webhookSecret: string }>("/api/stores", {
+  testDraftStoreConnection: (medusaUrl: string, medusaApiKey: string) =>
+    request<{ ok: boolean; orderCountSample: number }>("/api/stores/test-draft", {
+      method: "POST",
+      body: JSON.stringify({ medusaUrl, medusaApiKey }),
+    }),
+  createStore: (input: CreateStoreInput & { autoSync?: boolean }) =>
+    request<{
+      store: StoreSummaryDTO
+      webhookUrl: string
+      webhookSecret: string
+      initialSync?: { synced: number; created: number }
+      initialSyncError?: string
+    }>("/api/stores", {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  updateStore: (storeId: string, input: UpdateStoreInput) =>
+    request<{ store: StoreSummaryDTO }>(`/api/stores/${storeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  deleteStore: (storeId: string) =>
+    request<{ ok: boolean }>(`/api/stores/${storeId}`, { method: "DELETE" }),
+  getStoreWebhookInfo: (storeId: string) =>
+    request<{ webhookUrl: string; webhookSecret: string }>(`/api/stores/${storeId}/webhook-info`),
+  rotateStoreWebhookSecret: (storeId: string) =>
+    request<{ webhookUrl: string; webhookSecret: string }>(
+      `/api/stores/${storeId}/rotate-webhook-secret`,
+      { method: "POST" }
+    ),
   testStoreConnection: (storeId: string) =>
     request<{ ok: boolean; orderCountSample: number }>(`/api/stores/${storeId}/test-connection`, {
       method: "POST",

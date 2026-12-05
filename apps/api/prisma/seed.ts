@@ -61,7 +61,16 @@ async function seed() {
     },
   })
 
-  // 3. Two Medusa v2 Stores (Projects)
+  // 3. Seed demo Medusa v2 stores & sample orders ONLY on a brand-new empty database
+  const existingStoreCount = await prisma.store.count()
+  if (existingStoreCount > 0) {
+    console.log(
+      `Seed: ${existingStoreCount} store(s) already configured — skipping demo stores/orders.`
+    )
+    return
+  }
+
+  // Two Medusa v2 Demo Stores (can be edited or deleted directly from Admin → Projets)
   const storeA = await prisma.store.upsert({
     where: { slug: "boutique-paris" },
     update: {},
