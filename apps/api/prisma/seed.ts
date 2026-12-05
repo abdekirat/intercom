@@ -21,19 +21,28 @@ async function seed() {
     },
   })
 
-  // 2. Users (1 Super Admin + 2 Warehouse Preparers with tablet PINs)
+  const seedDemo = (process.env.SEED_DEMO ?? "true").toLowerCase() !== "false"
+  const adminEmail = (process.env.ADMIN_DEFAULT_EMAIL || "admin@intercom.local").toLowerCase().trim()
+  const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || "admin1234"
+
+  // 2. Super Admin (always ensured on first boot)
   const admin = await prisma.user.upsert({
-    where: { email: "admin@intercom.local" },
+    where: { email: adminEmail },
     update: {},
     create: {
-      email: "admin@intercom.local",
-      name: "Alex Admin",
-      passwordHash: hashPassword("admin1234"),
+      email: adminEmail,
+      name: "Admin Intercom",
+      passwordHash: hashPassword(adminPassword),
       pinHash: hashPassword("1234"),
       globalRole: "SUPER_ADMIN",
       defaultPrinterId: printer.id,
     },
   })
+
+  if (!seedDemo) {
+    console.log(`Seed (production mode): Super Admin ensured (${adminEmail}). Demo data skipped.`)
+    return
+  }
 
   const lucas = await prisma.user.upsert({
     where: { email: "lucas@intercom.local" },

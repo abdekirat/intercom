@@ -1,0 +1,125 @@
+# =============================================================================
+# docker-compose.coolify.yml — Déploiement Intercom WMS sur Coolify (HTTPS)
+#
+# Usage dans Coolify :
+#   1. Poussez ce repo Git (intercom) sur GitHub / GitLab / Gitea
+#   2. Dans Coolify : New Resource → Docker Compose → pointez sur
+#      `docker-compose.coolify.yml` (mode Raw Compose Deployment)
+#   3. Configurez les variables d'environnement dans l'UI Coolify :
+#        APP_DOMAIN              = intercom.votre-domaine.fr
+#        JWT_SECRET              = (openssl rand -hex 32)
+#        ENCRYPTION_KEY          = (openssl rand -hex 32 — 64 hex chars, à sauvegarder !)
+#        ADMIN_DEFAULT_EMAIL     = admin@votre-domaine.fr
+#        ADMIN_DEFAULT_PASSWORD  = mot-de-passe-fort
+#        POSTGRES_PASSWORD       = mot-de-passe-pg-fort
+#        SEED_DEMO               = false
+#   4. Déployez : Traefik génère automatiquement le certificat HTTPS Let's Encrypt.
+#
+# Routes exposées sur https://${APP_DOMAIN} :
+#   /api/*, /socket.io/*, /health  → api (port 4000, WebSockets Tablettes + Print Agent)
+#   /*                             → web (port 80, PWA tactile)
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-intercom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intercom_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-intercom}
+    volumes:
+      - intercom_pgdata:/var/lib/postgresql/data
+    networks:
+      - intercom_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intercom} -d ${POSTGRES_DB:-intercom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    image: ${COOLIFY_RESOURCE_UUID:-intercom}_api:latest
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    pull_policy: never
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-intercom}:${POSTGRES_PASSWORD:-intercom_change_me}@postgres:5432/${POSTGRES_DB:-intercom}?schema=public}
+      PORT: 4000
+      HOST: 0.0.0.0
+      NODE_ENV: production
+      CORS_ORIGIN: https://${APP_DOMAIN}
+      HUB_PUBLIC_URL: https://${APP_DOMAIN}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Coolify}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set 64-hex ENCRYPTION_KEY in Coolify}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      ADMIN_DEFAULT_EMAIL: ${ADMIN_DEFAULT_EMAIL:-admin@intercom.local}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_DEFAULT_PASSWORD:-admin1234}
+      ORDER_LOCK_TTL_MINUTES: ${ORDER_LOCK_TTL_MINUTES:-30}
+      DEFAULT_SYNC_INTERVAL_SEC: ${DEFAULT_SYNC_INTERVAL_SEC:-90}
+    networks:
+      - intercom_internal
+      - coolify
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - "traefik.http.routers.${ROUTER_PREFIX:-intercom}-api.rule=Host(`${APP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/socket.io`) || PathPrefix(`/health`))"
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-api.entrypoints=https
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-api.priority=20
+      - traefik.http.services.${ROUTER_PREFIX:-intercom}-api.loadbalancer.server.port=4000
+      - "traefik.http.routers.${ROUTER_PREFIX:-intercom}-api-http.rule=Host(`${APP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/socket.io`) || PathPrefix(`/health`))"
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-api-http.entrypoints=http
+      - traefik.http.middlewares.${ROUTER_PREFIX:-intercom}-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.${ROUTER_PREFIX:-intercom}-https-redirect.redirectscheme.permanent=true
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-api-http.middlewares=${ROUTER_PREFIX:-intercom}-https-redirect
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-api-http.priority=20
+
+  web:
+    image: ${COOLIFY_RESOURCE_UUID:-intercom}_web:latest
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ""
+    pull_policy: never
+    restart: always
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - intercom_internal
+      - coolify
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - "traefik.http.routers.${ROUTER_PREFIX:-intercom}-web.rule=Host(`${APP_DOMAIN}`)"
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-web.entrypoints=https
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-web.priority=10
+      - traefik.http.services.${ROUTER_PREFIX:-intercom}-web.loadbalancer.server.port=80
+      - "traefik.http.routers.${ROUTER_PREFIX:-intercom}-web-http.rule=Host(`${APP_DOMAIN}`)"
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-web-http.entrypoints=http
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-web-http.middlewares=${ROUTER_PREFIX:-intercom}-https-redirect
+      - traefik.http.routers.${ROUTER_PREFIX:-intercom}-web-http.priority=10
+
+networks:
+  intercom_internal:
+    driver: bridge
+  coolify:
+    external: true
+
+volumes:
+  intercom_pgdata:
