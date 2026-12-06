@@ -16,19 +16,28 @@ export interface RawMedusaAddress {
 export interface RawMedusaLineItem {
   id: string
   title?: string | null
+  product_title?: string | null
   subtitle?: string | null
   variant_title?: string | null
   variant_sku?: string | null
   variant_barcode?: string | null
   thumbnail?: string | null
-  quantity?: number | null
+  quantity?: number | string | null
   requires_shipping?: boolean | null
+  detail?: {
+    quantity?: number | string | null
+    raw_quantity?: { value?: string | number | null } | null
+  } | null
   variant?: {
     id?: string
     title?: string | null
     sku?: string | null
     barcode?: string | null
     weight?: number | null
+    product?: {
+      title?: string | null
+      thumbnail?: string | null
+    } | null
   } | null
   // Monetary fields may exist in raw payloads — intentionally ignored
   [key: string]: unknown
@@ -142,12 +151,19 @@ export function mapMedusaOrderToNormalized(raw: RawMedusaOrder): NormalizedMedus
     extractString(addrMeta.notes) ??
     null
 
+  const resolveItemQuantity = (item: RawMedusaLineItem): number => {
+    const rawQty =
+      item.quantity ?? item.detail?.quantity ?? item.detail?.raw_quantity?.value ?? 0
+    const parsed = Number(rawQty)
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0
+  }
+
   const rawItems = (raw.items ?? []).filter(
-    (item) => item.requires_shipping !== false && Number(item.quantity ?? 0) > 0
+    (item) => item.requires_shipping !== false && resolveItemQuantity(item) > 0
   )
 
   const items: NormalizedOrderItem[] = rawItems.map((item) => {
-    const qty = Math.max(1, Math.round(Number(item.quantity ?? 1)))
+    const qty = Math.max(1, resolveItemQuantity(item))
     const rawWeight = item.variant?.weight
     const weightGrams =
       typeof rawWeight === "number" && Number.isFinite(rawWeight) && rawWeight > 0
@@ -156,14 +172,19 @@ export function mapMedusaOrderToNormalized(raw: RawMedusaOrder): NormalizedMedus
 
     return {
       medusaLineItemId: item.id,
-      title: extractString(item.title) ?? "Article sans titre",
+      title:
+        extractString(item.title) ??
+        extractString(item.product_title) ??
+        extractString(item.variant?.product?.title) ??
+        "Article sans titre",
       variantTitle:
         extractString(item.variant_title) ??
         extractString(item.variant?.title) ??
         extractString(item.subtitle),
       sku: extractString(item.variant_sku) ?? extractString(item.variant?.sku),
       barcode: extractString(item.variant_barcode) ?? extractString(item.variant?.barcode),
-      thumbnail: extractString(item.thumbnail),
+      thumbnail:
+        extractString(item.thumbnail) ?? extractString(item.variant?.product?.thumbnail),
       quantity: qty,
       weightGrams,
     }

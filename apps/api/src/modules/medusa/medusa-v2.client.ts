@@ -5,6 +5,7 @@ const MEDUSA_ORDER_FIELDS = [
   "id",
   "display_id",
   "status",
+  "version",
   "fulfillment_status",
   "email",
   "created_at",
@@ -12,7 +13,9 @@ const MEDUSA_ORDER_FIELDS = [
   "*shipping_address",
   "*shipping_methods",
   "*items",
+  "*items.detail",
   "*items.variant",
+  "*items.variant.product",
   "*fulfillments",
   "*fulfillments.labels",
   "*fulfillments.items",
@@ -268,7 +271,30 @@ export class MedusaV2Client {
     const data = await this.request<{ orders?: RawMedusaOrder[] }>(
       `/admin/orders?${params.toString()}`
     )
-    return data.orders ?? []
+    const orders = data.orders ?? []
+
+    // Some Medusa v2 list middlewares strip nested `items` / `items.detail`;
+    // hydrate any order missing items via the detail endpoint so picking lines are always complete.
+    const hydrated: RawMedusaOrder[] = []
+    for (const order of orders) {
+      const hasValidItems =
+        Array.isArray(order.items) &&
+        order.items.some(
+          (i) => Number(i.quantity ?? i.detail?.quantity ?? 0) > 0
+        )
+      if (!hasValidItems) {
+        try {
+          const full = await this.getOrder(order.id)
+          hydrated.push(full)
+          continue
+        } catch {
+          // Fallback to list payload if detail call fails
+        }
+      }
+      hydrated.push(order)
+    }
+
+    return hydrated
   }
 
   async getOrder(medusaOrderId: string): Promise<RawMedusaOrder> {
@@ -296,10 +322,15 @@ export class MedusaV2Client {
     const unshippedFulfillment = activeFulfillments.find((f) => !f.shipped_at)
 
     const orderItems = (order.items ?? [])
-      .filter((item) => item.requires_shipping !== false && Number(item.quantity ?? 0) > 0)
       .map((item) => ({
         id: item.id,
-        quantity: Number(item.quantity ?? 1),
+        requires_shipping: item.requires_shipping,
+        quantity: Number(item.quantity ?? item.detail?.quantity ?? 0),
+      }))
+      .filter((item) => item.requires_shipping !== false && item.quantity > 0)
+      .map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
       }))
 
     let fulfillmentId: string

@@ -68,6 +68,34 @@ describe("Medusa v2 Mapper (Strict Zero-Price Guarantee)", () => {
     expect(normalized.items).toHaveLength(2)
     expect(normalized.items[1]?.sku).toBe("BON-ANT")
   })
+
+  it("extracts quantity from item.detail.quantity when top-level quantity is omitted", () => {
+    const detailOnlyOrder: RawMedusaOrder = {
+      id: "order_detail_qty",
+      display_id: 1,
+      items: [
+        {
+          id: "oli_d1",
+          product_title: "Fleur CBD Indoor",
+          variant_title: "5g",
+          detail: { quantity: 3 },
+          variant: {
+            sku: "CBD-5G",
+            product: {
+              title: "Fleur CBD Indoor",
+              thumbnail: "https://example.com/cbd.jpg",
+            },
+          },
+        },
+      ],
+    }
+
+    const normalized = mapMedusaOrderToNormalized(detailOnlyOrder)
+    expect(normalized.items).toHaveLength(1)
+    expect(normalized.items[0]?.quantity).toBe(3)
+    expect(normalized.items[0]?.title).toBe("Fleur CBD Indoor")
+    expect(normalized.items[0]?.thumbnail).toBe("https://example.com/cbd.jpg")
+  })
 })
 
 describe("MedusaV2Client.completeOrderShipment", () => {
