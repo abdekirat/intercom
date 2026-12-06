@@ -3,11 +3,18 @@ import { io, type Socket } from "socket.io-client"
 import type {
   ClientToHubEvents,
   HubToClientEvents,
+  PickerOrderDTO,
   PrinterSummaryDTO,
   StoreSummaryDTO,
   UserSummaryDTO,
 } from "@intercom/shared"
 import { api, getStoredToken, setStoredToken } from "../lib/api"
+import {
+  initAudioUnlock,
+  isOrderSoundEnabled,
+  playNewOrderChime,
+  setOrderSoundEnabled,
+} from "../lib/sound"
 
 type AppSocket = Socket<HubToClientEvents, ClientToHubEvents>
 
@@ -19,6 +26,11 @@ interface AppContextValue {
   activePrinterId: string | null
   wsConnected: boolean
   socket: AppSocket | null
+  soundEnabled: boolean
+  incomingOrderAlert: PickerOrderDTO | null
+  toggleSound: () => void
+  testOrderSound: () => void
+  dismissOrderAlert: () => void
   loginWithUser: (token: string, user: UserSummaryDTO) => void
   logout: () => Promise<void>
   refreshStores: () => Promise<void>
@@ -35,6 +47,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [printers, setPrinters] = useState<PrinterSummaryDTO[]>([])
   const [socket, setSocket] = useState<AppSocket | null>(null)
   const [wsConnected, setWsConnected] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isOrderSoundEnabled())
+  const [incomingOrderAlert, setIncomingOrderAlert] = useState<PickerOrderDTO | null>(null)
+
+  useEffect(() => initAudioUnlock(), [])
 
   const refreshStores = useCallback(async () => {
     const res = await api.listStores()
@@ -96,6 +112,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         prev.map((p) => (p.id === printerId ? { ...p, status, lastSeenAt } : p))
       )
     })
+    nextSocket.on("order:created", ({ order }) => {
+      if (order.status === "PENDING" || order.status === "PICKING") {
+        playNewOrderChime()
+        setIncomingOrderAlert(order)
+      }
+    })
 
     setSocket(nextSocket)
     return () => {
@@ -119,6 +141,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(res.user)
   }, [])
 
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev
+      setOrderSoundEnabled(next)
+      if (next) {
+        playNewOrderChime({ force: true })
+      }
+      return next
+    })
+  }, [])
+
+  const testOrderSound = useCallback(() => {
+    playNewOrderChime({ force: true })
+  }, [])
+
+  const dismissOrderAlert = useCallback(() => {
+    setIncomingOrderAlert(null)
+  }, [])
+
   const activePrinterId =
     user?.defaultPrinterId && printers.some((p) => p.id === user.defaultPrinterId)
       ? user.defaultPrinterId
@@ -134,6 +175,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         activePrinterId,
         wsConnected,
         socket,
+        soundEnabled,
+        incomingOrderAlert,
+        toggleSound,
+        testOrderSound,
+        dismissOrderAlert,
         loginWithUser,
         logout,
         refreshStores,

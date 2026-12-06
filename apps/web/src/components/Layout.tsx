@@ -1,19 +1,36 @@
-import { Link, useLocation } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
+  BellRing,
   BookOpen,
   LogOut,
   PackageCheck,
   Printer,
   Store,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react"
 import { canManagePrinters } from "@intercom/shared"
 import { useApp } from "../context/AppContext"
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { user, printers, activePrinterId, selectPrinter, wsConnected, logout } = useApp()
+  const {
+    user,
+    printers,
+    activePrinterId,
+    selectPrinter,
+    wsConnected,
+    soundEnabled,
+    incomingOrderAlert,
+    toggleSound,
+    testOrderSound,
+    dismissOrderAlert,
+    logout,
+  } = useApp()
   const location = useLocation()
+  const navigate = useNavigate()
 
   if (!user) return <>{children}</>
 
@@ -108,6 +125,37 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
+            {/* New-Order Sound Toggle + Test */}
+            <div className="flex items-center rounded-xl bg-slate-900 ring-1 ring-slate-700 overflow-hidden">
+              <button
+                type="button"
+                onClick={toggleSound}
+                title={
+                  soundEnabled
+                    ? "Alerte sonore active (cliquer pour couper)"
+                    : "Alerte sonore coupée (cliquer pour activer)"
+                }
+                className={`flex h-10 items-center gap-1.5 px-3 text-xs font-bold transition cursor-pointer ${
+                  soundEnabled
+                    ? "text-emerald-400 hover:bg-slate-800"
+                    : "text-slate-400 hover:bg-slate-800"
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                <span className="hidden lg:inline">{soundEnabled ? "Son actif" : "Muet"}</span>
+              </button>
+              {soundEnabled && (
+                <button
+                  type="button"
+                  onClick={testOrderSound}
+                  title="Tester le signal sonore"
+                  className="flex h-10 items-center border-l border-slate-700 px-2.5 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                >
+                  Test
+                </button>
+              )}
+            </div>
+
             <div className="hidden md:flex flex-col items-end text-right">
               <span className="text-sm font-semibold leading-tight">{user.name}</span>
               <span className="text-[11px] text-slate-400">
@@ -126,6 +174,42 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      {incomingOrderAlert && (
+        <div className="bg-sky-600 text-white shadow-md">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <BellRing className="h-6 w-6 shrink-0 animate-bounce text-sky-100" />
+              <div className="text-sm sm:text-base font-bold">
+                Nouvelle commande{" "}
+                <span className="font-black">#{incomingOrderAlert.displayId}</span> —{" "}
+                {incomingOrderAlert.storeName} ({incomingOrderAlert.customerName})
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const id = incomingOrderAlert.id
+                  dismissOrderAlert()
+                  navigate(`/orders/${id}`)
+                }}
+                className="rounded-xl bg-white px-4 py-1.5 text-xs sm:text-sm font-extrabold text-sky-950 hover:bg-sky-50 cursor-pointer"
+              >
+                Ouvrir →
+              </button>
+              <button
+                type="button"
+                onClick={dismissOrderAlert}
+                aria-label="Fermer la notification"
+                className="rounded-xl p-1.5 text-sky-100 hover:bg-sky-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5">{children}</main>
     </div>
