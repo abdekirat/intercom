@@ -78,10 +78,24 @@ export class RealtimeHub {
       for (const storeId of allowedStoreIds) {
         void socket.join(`store:${storeId}`)
       }
+      if (socket.data.globalRole === "SUPER_ADMIN") {
+        void socket.join("super-admin")
+      }
       void socket.join("printers")
 
-      socket.on("stores:subscribe", (requestedIds) => {
-        const allowed = new Set<string>(socket.data.allowedStoreIds ?? [])
+      socket.on("stores:subscribe", async (requestedIds) => {
+        if (socket.data.globalRole === "SUPER_ADMIN") {
+          for (const id of requestedIds) {
+            void socket.join(`store:${id}`)
+          }
+          return
+        }
+        const memberships = await prisma.storeMembership.findMany({
+          where: { userId: socket.data.userId as string },
+          select: { storeId: true },
+        })
+        const allowed = new Set(memberships.map((m) => m.storeId))
+        socket.data.allowedStoreIds = Array.from(allowed)
         for (const id of requestedIds) {
           if (allowed.has(id)) {
             void socket.join(`store:${id}`)
@@ -237,15 +251,15 @@ export class RealtimeHub {
   }
 
   emitOrderCreated(order: PickerOrderDTO): void {
-    this.io?.to(`store:${order.storeId}`).emit("order:created", { order })
+    this.io?.to([`store:${order.storeId}`, "super-admin"]).emit("order:created", { order })
   }
 
   emitOrderUpdated(order: PickerOrderDTO): void {
-    this.io?.to(`store:${order.storeId}`).emit("order:updated", { order })
+    this.io?.to([`store:${order.storeId}`, "super-admin"]).emit("order:updated", { order })
   }
 
   emitOrderShipped(order: PickerOrderDTO): void {
-    this.io?.to(`store:${order.storeId}`).emit("order:shipped", { order })
+    this.io?.to([`store:${order.storeId}`, "super-admin"]).emit("order:shipped", { order })
   }
 
   emitOrderLocked(
@@ -253,11 +267,13 @@ export class RealtimeHub {
     orderId: string,
     lockedBy: { userId: string; userName: string; lockedAt: string }
   ): void {
-    this.io?.to(`store:${storeId}`).emit("order:locked", { orderId, storeId, lockedBy })
+    this.io
+      ?.to([`store:${storeId}`, "super-admin"])
+      .emit("order:locked", { orderId, storeId, lockedBy })
   }
 
   emitOrderUnlocked(storeId: string, orderId: string): void {
-    this.io?.to(`store:${storeId}`).emit("order:unlocked", { orderId, storeId })
+    this.io?.to([`store:${storeId}`, "super-admin"]).emit("order:unlocked", { orderId, storeId })
   }
 
   emitPrinterStatus(printerId: string, status: PrinterStatus, lastSeenAt: Date): void {

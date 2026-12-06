@@ -8,7 +8,7 @@ import { syncStoreOrders } from "../modules/orders/order.service.js"
 export function startMedusaFallbackSyncWorker(
   logger: { info: (msg: string) => void; warn: (msg: string) => void }
 ): () => void {
-  const tickIntervalMs = 30_000
+  const tickIntervalMs = 10_000
   let running = false
 
   const timer = setInterval(async () => {

@@ -125,6 +125,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [user?.id, refreshStores, refreshPrinters])
 
+  // Keep Socket.IO room subscriptions in sync whenever stores are added/updated
+  useEffect(() => {
+    if (socket && wsConnected && stores.length > 0) {
+      socket.emit(
+        "stores:subscribe",
+        stores.map((s) => s.id)
+      )
+    }
+  }, [socket, wsConnected, stores])
+
   const loginWithUser = useCallback((token: string, nextUser: UserSummaryDTO) => {
     setStoredToken(token)
     setUser(nextUser)

@@ -46,7 +46,7 @@ const EMPTY_FORM = {
   countryCode: "FR",
   phoneNumber: "",
   email: "",
-  syncIntervalSec: 90,
+  syncIntervalSec: 15,
   autoSync: true,
 }
 
@@ -808,11 +808,11 @@ export function AdminStoresPage() {
               <span>Intervalle synchro secours (sec)</span>
               <input
                 type="number"
-                min={30}
+                min={10}
                 max={3600}
                 value={form.syncIntervalSec}
                 onChange={(e) =>
-                  setForm({ ...form, syncIntervalSec: Math.max(30, Number(e.target.value) || 90) })
+                  setForm({ ...form, syncIntervalSec: Math.max(10, Number(e.target.value) || 15) })
                 }
                 className="w-full h-11 rounded-xl border border-slate-300 px-3"
               />

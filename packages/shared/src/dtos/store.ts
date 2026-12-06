@@ -73,7 +73,7 @@ export const CreateStoreSchema = z.object({
   colissimoPassword: z.string().optional(),
   colissimoProductCode: z.string().default("DOM"),
   senderAddress: SenderAddressSchema,
-  syncIntervalSec: z.number().int().min(30).max(3600).default(90),
+  syncIntervalSec: z.number().int().min(10).max(3600).default(15),
 })
 export type CreateStoreInput = z.infer<typeof CreateStoreSchema>
 
