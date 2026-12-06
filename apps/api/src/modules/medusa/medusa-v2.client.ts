@@ -1,24 +1,14 @@
 import https from "node:https"
 import type { RawMedusaOrder } from "./medusa-v2.mapper.js"
 
-const MEDUSA_ORDER_FIELDS = [
-  "id",
-  "display_id",
-  "status",
-  "version",
-  "fulfillment_status",
-  "email",
-  "created_at",
-  "metadata",
-  "*shipping_address",
-  "*shipping_methods",
-  "*items",
-  "*items.detail",
-  "*items.variant",
-  "*items.variant.product",
-  "*fulfillments",
-  "*fulfillments.labels",
-  "*fulfillments.items",
+// Additive fields (`+`) preserve 100% of Medusa v2's `defaultAdminRetrieveOrderFields`
+// (which guarantees `items`, `items.detail`, `items.variant`, `shipping_address`, etc.)
+// while also including `fulfillments` & tracking labels.
+// All monetary fields are strictly stripped server-side by `mapMedusaOrderToNormalized`.
+const MEDUSA_DETAIL_EXTRA_FIELDS = [
+  "+fulfillments.*",
+  "+fulfillments.labels.*",
+  "+fulfillments.items.*",
 ].join(",")
 
 export type MedusaCredential =
@@ -266,39 +256,32 @@ export class MedusaV2Client {
     const params = new URLSearchParams({
       limit: String(limit),
       order: "-created_at",
-      fields: MEDUSA_ORDER_FIELDS,
+      fields: "id,display_id,status,created_at",
     })
-    const data = await this.request<{ orders?: RawMedusaOrder[] }>(
+    const data = await this.request<{ orders?: Array<{ id: string }> }>(
       `/admin/orders?${params.toString()}`
     )
-    const orders = data.orders ?? []
+    const summaries = data.orders ?? []
 
-    // Some Medusa v2 list middlewares strip nested `items` / `items.detail`;
-    // hydrate any order missing items via the detail endpoint so picking lines are always complete.
+    // Hydrate via GET /admin/orders/:id (defaultAdminRetrieveOrderFields) in batches of 5
+    // so every order gets the exact same items/variants/addresses shown in Medusa Admin.
     const hydrated: RawMedusaOrder[] = []
-    for (const order of orders) {
-      const hasValidItems =
-        Array.isArray(order.items) &&
-        order.items.some(
-          (i) => Number(i.quantity ?? i.detail?.quantity ?? 0) > 0
-        )
-      if (!hasValidItems) {
-        try {
-          const full = await this.getOrder(order.id)
-          hydrated.push(full)
-          continue
-        } catch {
-          // Fallback to list payload if detail call fails
-        }
+    const batchSize = 5
+    for (let i = 0; i < summaries.length; i += batchSize) {
+      const batch = summaries.slice(i, i + batchSize)
+      const results = await Promise.all(
+        batch.map((summary) => this.getOrder(summary.id).catch(() => null))
+      )
+      for (const order of results) {
+        if (order) hydrated.push(order)
       }
-      hydrated.push(order)
     }
 
     return hydrated
   }
 
   async getOrder(medusaOrderId: string): Promise<RawMedusaOrder> {
-    const params = new URLSearchParams({ fields: MEDUSA_ORDER_FIELDS })
+    const params = new URLSearchParams({ fields: MEDUSA_DETAIL_EXTRA_FIELDS })
     const data = await this.request<{ order: RawMedusaOrder }>(
       `/admin/orders/${encodeURIComponent(medusaOrderId)}?${params.toString()}`
     )

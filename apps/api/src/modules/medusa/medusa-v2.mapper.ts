@@ -158,9 +158,10 @@ export function mapMedusaOrderToNormalized(raw: RawMedusaOrder): NormalizedMedus
     return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0
   }
 
-  const rawItems = (raw.items ?? []).filter(
-    (item) => item.requires_shipping !== false && resolveItemQuantity(item) > 0
-  )
+  const allPositiveItems = (raw.items ?? []).filter((item) => resolveItemQuantity(item) > 0)
+  const shippableItems = allPositiveItems.filter((item) => item.requires_shipping !== false)
+  // If a store hasn't flagged requires_shipping on products, still show all ordered items to preparers
+  const rawItems = shippableItems.length > 0 ? shippableItems : allPositiveItems
 
   const items: NormalizedOrderItem[] = rawItems.map((item) => {
     const qty = Math.max(1, resolveItemQuantity(item))
