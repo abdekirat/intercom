@@ -99,6 +99,48 @@ export async function registerPrinterRoutes(app: FastifyInstance): Promise<void>
     })
   })
 
+  app.patch<{ Params: { id: string } }>(
+    "/api/printers/:id",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const user = request.authUser!
+      if (!canManagePrinters(user.globalRole, user.memberships)) {
+        return reply.status(403).send({ error: "Droits Responsable ou Admin requis" })
+      }
+      const body = CreatePrinterSchema.partial().parse(request.body)
+      const updated = await prisma.printer.update({
+        where: { id: request.params.id },
+        data: {
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.location !== undefined ? { location: body.location } : {}),
+          ...(body.role !== undefined ? { role: body.role } : {}),
+          ...(body.driver !== undefined ? { driver: body.driver } : {}),
+          ...(body.scaleMode !== undefined ? { scaleMode: body.scaleMode } : {}),
+          ...(body.cupsPrinterName !== undefined
+            ? { cupsPrinterName: body.cupsPrinterName || null }
+            : {}),
+          ...(body.hotFolderPath !== undefined
+            ? { hotFolderPath: body.hotFolderPath || null }
+            : {}),
+        },
+      })
+      return { printer: serializePrinter(updated) }
+    }
+  )
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/printers/:id",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const user = request.authUser!
+      if (!canManagePrinters(user.globalRole, user.memberships)) {
+        return reply.status(403).send({ error: "Droits Responsable ou Admin requis" })
+      }
+      await prisma.printer.delete({ where: { id: request.params.id } })
+      return { ok: true }
+    }
+  )
+
   app.post<{ Params: { id: string } }>(
     "/api/printers/:id/rotate-token",
     { preHandler: [requireAuth] },

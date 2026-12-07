@@ -135,6 +135,20 @@ export function AdminPrintersPage() {
     setRevealedToken({ printerName: res.printer.name, token: res.agentToken })
   }
 
+  const handleToggleScale = async (printerId: string, current: PrintScaleMode) => {
+    const next: PrintScaleMode = current === "NOSCALE" ? "FIT" : "NOSCALE"
+    setError(null)
+    try {
+      await api.updatePrinter(printerId, { scaleMode: next })
+      await refreshPrinters()
+      setNotice(
+        `Échelle mise à jour : ${next === "FIT" ? "Ajuster à l'étiquette (FIT)" : "Taille réelle 1:1 mm (NOSCALE)"}.`
+      )
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Modification impossible")
+    }
+  }
+
   const handleRetry = async (jobId: string) => {
     await api.retryPrintJob(jobId)
     await loadJobs()
@@ -418,14 +432,23 @@ export function AdminPrintersPage() {
                 Étiquette de test 10×15
               </button>
               {(p.driver === "AGENT_CUPS" || p.driver === "AGENT_HOTFOLDER") && (
-                <button
-                  type="button"
-                  onClick={() => void handleRotate(p.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
-                >
-                  <KeyRound className="h-4 w-4" />
-                  Nouveau token Agent
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleScale(p.id, p.scaleMode ?? "FIT")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                  >
+                    Échelle : {p.scaleMode === "NOSCALE" ? "1:1 mm (Passer en Ajuster)" : "Ajuster FIT (Passer en 1:1)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRotate(p.id)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    Nouveau token Agent
+                  </button>
+                </>
               )}
             </div>
           </div>

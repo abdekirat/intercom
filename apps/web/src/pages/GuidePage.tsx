@@ -190,8 +190,15 @@ export function GuidePage() {
             </ol>
           </div>
 
-          <div className="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 text-sm text-sky-950">
-            <strong>Multi-imprimantes sur un seul PC Windows :</strong> vous pouvez faire tourner la Dymo 4XL et la Primera LX610e en même temps sur le même PC en mettant l'<code>.exe</code> dans deux dossiers séparés (<code>C:\Intercom-Dymo\</code> et <code>C:\Intercom-Primera\</code>), chacun ayant son propre fichier <code>intercom-agent.json</code>.
+          <div className="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 text-sm text-sky-950 space-y-1.5">
+            <div>
+              <strong>Interface graphique intégrée (IHM) sur <code>http://127.0.0.1:4123</code> :</strong>{" "}
+              un seul <code>intercom-print-agent-win-x64.exe</code> suffit désormais pour gérer{" "}
+              <strong>toutes vos imprimantes (Dymo 4XL + Primera LX610e)</strong> depuis une interface web locale : ajout/modification, démarrage/arrêt par imprimante, test de cadrage en mm, réglages Échelle/Orientation et bouton <strong>« Arrêter l'Agent »</strong>.
+            </div>
+            <div className="text-xs text-sky-900">
+              <strong>Si l'étiquette Primera est partiellement coupée :</strong> vérifiez que la taille d'étiquette dans les <em>Préférences d'impression Windows</em> de la Primera correspond à votre rouleau, ou basculez l'échelle sur <strong>Ajuster (fit)</strong> et/ou changez l'<strong>Orientation (Portrait / Paysage)</strong> directement depuis l'IHM de l'Agent.
+            </div>
           </div>
         </div>
       )}

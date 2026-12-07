@@ -228,6 +228,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  updatePrinter: (printerId: string, input: Partial<CreatePrinterInput>) =>
+    request<{ printer: PrinterSummaryDTO }>(`/api/printers/${printerId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  deletePrinter: (printerId: string) =>
+    request<{ ok: boolean }>(`/api/printers/${printerId}`, { method: "DELETE" }),
   rotatePrinterToken: (printerId: string) =>
     request<{ printer: PrinterSummaryDTO; agentToken: string }>(
       `/api/printers/${printerId}/rotate-token`,

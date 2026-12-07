@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import { promisify } from "node:util"
 import type { PrintJobDispatchPayload } from "@intercom/shared"
+import type { OrientationOverride, ScaleOverride } from "./config-store.js"
 
 const execFileAsync = promisify(execFile)
 
@@ -13,11 +14,88 @@ export interface PrintExecutionOptions {
   dryRun: boolean
   outputDir: string
   mediaOption?: string
+  scaleOverride?: ScaleOverride
+  orientation?: OrientationOverride
+  paperName?: string
 }
 
 export interface PrintExecutionResult {
   outputPath?: string
   stdout?: string
+  commandSummary?: string
+}
+
+/**
+ * Generates a lightweight, zero-dependency 1:1 millimeter alignment test PDF
+ * with an outer border and center crosshair to verify framing on Primera LX610e / Dymo 4XL.
+ */
+export function buildAlignmentTestPdf(widthMm: number, heightMm: number, title = "INTERCOM TEST"): Buffer {
+  const ptPerMm = 72 / 25.4
+  const w = Number((Math.max(15, widthMm) * ptPerMm).toFixed(2))
+  const h = Number((Math.max(15, heightMm) * ptPerMm).toFixed(2))
+  const m = Number((2 * ptPerMm).toFixed(2))
+  const safeTitle = `${title} ${widthMm}x${heightMm}mm`.replace(/[()\\]/g, "")
+
+  const stream = [
+    "q",
+    "0.8 w",
+    "0 0 0 RG",
+    `${m} ${m} ${(w - m * 2).toFixed(2)} ${(h - m * 2).toFixed(2)} re S`,
+    "0.3 w",
+    `${m} ${m} m ${(w - m).toFixed(2)} ${(h - m).toFixed(2)} l S`,
+    `${m} ${(h - m).toFixed(2)} m ${(w - m).toFixed(2)} ${m} l S`,
+    "BT",
+    "/F1 9 Tf",
+    `${(m + 4).toFixed(2)} ${(h / 2).toFixed(2)} Td`,
+    `(${safeTitle}) Tj`,
+    "ET",
+    "Q",
+  ].join("\n")
+
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
+    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
+    `5 0 obj\n<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream\nendobj\n`,
+  ]
+
+  let pdf = "%PDF-1.4\n"
+  const offsets: number[] = [0]
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, "ascii"))
+    pdf += obj
+  }
+  const xrefPos = Buffer.byteLength(pdf, "ascii")
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`
+  return Buffer.from(pdf, "ascii")
+}
+
+/**
+ * Builds the SumatraPDF `-print-settings` argument combining scale, orientation,
+ * optional Windows paper size name, and copy count.
+ */
+export function buildSumatraPrintSettings(params: {
+  scale: "fit" | "shrink" | "noscale"
+  orientation?: OrientationOverride
+  paperName?: string
+  copies: number
+}): string {
+  const parts: string[] = [params.scale]
+  if (params.orientation === "portrait" || params.orientation === "landscape") {
+    parts.push(params.orientation)
+  }
+  if (params.paperName?.trim()) {
+    parts.push(`paper=${params.paperName.trim()}`)
+  }
+  if (params.copies > 1) {
+    parts.push(`${params.copies}x`)
+  }
+  return parts.join(",")
 }
 
 /**
@@ -159,43 +237,66 @@ export async function executePrintJob(
   const targetPrinter = job.cupsPrinterName || options.defaultCupsPrinter
   const tempPath = join(tmpdir(), `intercom-label-${safeJobId}.pdf`)
 
+  // Resolve effective scale: local Agent override wins over Hub scaleMode
+  const resolvedScale: "fit" | "shrink" | "noscale" =
+    options.scaleOverride && options.scaleOverride !== "auto"
+      ? options.scaleOverride
+      : scaleMode === "NOSCALE"
+      ? "noscale"
+      : "fit"
+
   await writeFile(tempPath, pdfBuffer)
   try {
     if (process.platform === "win32") {
-      const sumatraScale = scaleMode === "NOSCALE" ? "noscale" : "fit"
       const sumatraExe = await resolveWindowsSumatraExe()
       if (sumatraExe) {
-        const settings = copies > 1 ? `${sumatraScale},${copies}x` : sumatraScale
+        const settings = buildSumatraPrintSettings({
+          scale: resolvedScale,
+          orientation: options.orientation,
+          paperName: options.paperName,
+          copies,
+        })
         await execFileAsync(
           sumatraExe,
           ["-print-to", targetPrinter, "-print-settings", settings, "-silent", tempPath],
           { timeout: 25_000 }
         )
         return {
-          stdout: `Sent via SumatraPDF to "${targetPrinter}" (${scaleMode}, ${copies} copy)`,
+          stdout: `Sent via SumatraPDF to "${targetPrinter}" [${settings}]`,
+          commandSummary: `SumatraPDF -print-to "${targetPrinter}" -print-settings "${settings}"`,
         }
       }
 
       const pdfToPrinter = await import("pdf-to-printer")
       await pdfToPrinter.print(tempPath, {
         printer: targetPrinter,
-        scale: sumatraScale,
+        scale: resolvedScale,
+        orientation:
+          options.orientation && options.orientation !== "auto" ? options.orientation : undefined,
+        paperSize: options.paperName?.trim() || undefined,
         copies,
       })
       return {
-        stdout: `Sent via pdf-to-printer to "${targetPrinter}" (${scaleMode}, ${copies} copy)`,
+        stdout: `Sent via pdf-to-printer to "${targetPrinter}" (${resolvedScale}, ${copies} copy)`,
+        commandSummary: `pdf-to-printer "${targetPrinter}" (${resolvedScale})`,
       }
     }
 
     const args = ["-d", targetPrinter, "-n", String(copies)]
-    if (scaleMode !== "NOSCALE") {
+    if (resolvedScale !== "noscale") {
       const media = options.mediaOption || "w288h432"
       args.push("-o", `media=${media}`, "-o", "fit-to-page")
+    }
+    if (options.orientation === "landscape") {
+      args.push("-o", "landscape")
     }
     args.push(tempPath)
 
     const { stdout } = await execFileAsync("lp", args, { timeout: 20_000 })
-    return { stdout: stdout.trim() }
+    return {
+      stdout: stdout.trim(),
+      commandSummary: `lp ${args.slice(0, -1).join(" ")}`,
+    }
   } finally {
     await unlink(tempPath).catch(() => {})
   }

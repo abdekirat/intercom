@@ -2,14 +2,18 @@ import "dotenv/config"
 import { hostname } from "node:os"
 import { createInterface } from "node:readline/promises"
 import { stdin as input, stdout as output } from "node:process"
-import { io, type Socket } from "socket.io-client"
-import type {
-  AgentToHubEvents,
-  HubToAgentEvents,
-  PrintJobDispatchPayload,
-} from "@intercom/shared"
-import { isPackagedBinary, resolveAgentConfig } from "./config-store.js"
-import { executePrintJob, listSystemPrinters } from "./printer.js"
+import {
+  isPackagedBinary,
+  loadHeadlessEnvProfile,
+  loadMultiAgentConfig,
+} from "./config-store.js"
+import { PrintAgentManager } from "./manager.js"
+import { listSystemPrinters } from "./printer.js"
+import {
+  isExistingAgentRunning,
+  openInBrowser,
+  startAgentUiServer,
+} from "./ui-server.js"
 
 async function pauseIfPackaged(): Promise<void> {
   if (!isPackagedBinary()) return
@@ -34,132 +38,77 @@ async function main() {
     process.exit(0)
   }
 
-  const forceWizard = process.argv.includes("--configure")
-  const cfg = await resolveAgentConfig(forceWizard)
-  const hubUrl = `${cfg.hubUrl.replace(/\/+$/, "")}/print-agent`
-
-  const platformLabel =
-    process.platform === "win32"
-      ? "LIVE WINDOWS (Impression silencieuse — Dymo 4XL / Primera LX610e / Hot Folder)"
-      : "LIVE CUPS (Impression silencieuse — Dymo 4XL / Primera / Hot Folder)"
-
-  console.log(`[PrintAgent] Starting Intercom Print Agent on ${hostname()} (${process.platform})`)
-  console.log(`[PrintAgent] Target Hub     : ${hubUrl}`)
-  console.log(`[PrintAgent] Printer Name   : ${cfg.printerName}`)
-  console.log(
-    `[PrintAgent] Mode           : ${cfg.dryRun ? `DRY_RUN (${cfg.outputDir})` : platformLabel}`
-  )
-
-  if (!cfg.dryRun) {
-    void listSystemPrinters().then((printers) => {
-      if (printers.length > 0) {
-        console.log(`[PrintAgent] Available system printers: ${printers.join(", ")}`)
-        if (!printers.includes(cfg.printerName)) {
-          console.warn(
-            `[PrintAgent] ATTENTION: "${cfg.printerName}" ne correspond pas exactement aux imprimantes détectées ci-dessus !`
-          )
-        }
-      }
+  // 1. Headless env mode (Docker / Raspberry Pi systemd / pnpm dev:local)
+  const envProfile = loadHeadlessEnvProfile()
+  if (envProfile) {
+    const manager = new PrintAgentManager({
+      version: 2,
+      uiPort: Number(process.env.PRINT_AGENT_UI_PORT) || 4123,
+      printers: [envProfile],
     })
-  }
+    console.log(`[PrintAgent] Headless mode on ${hostname()} (${process.platform})`)
+    console.log(`[PrintAgent] Target Hub   : ${envProfile.hubUrl}`)
+    console.log(`[PrintAgent] Printer Name : ${envProfile.printerName}`)
+    manager.startAllEnabled()
 
-  const socket: Socket<HubToAgentEvents, AgentToHubEvents> = io(hubUrl, {
-    auth: { token: cfg.token },
-    transports: ["websocket", "polling"],
-    reconnection: true,
-    reconnectionDelay: 2000,
-    reconnectionDelayMax: 15_000,
-  })
-
-  // Serial queue so concurrent labels never collide on the USB Dymo printer
-  let jobChain: Promise<void> = Promise.resolve()
-
-  function enqueue(job: PrintJobDispatchPayload): void {
-    jobChain = jobChain.then(async () => {
-      const targetPrinter =
-        process.platform === "win32" && cfg.printerName
-          ? cfg.printerName
-          : job.cupsPrinterName || cfg.printerName
-
-      const targetDest = job.hotFolderPath
-        ? `HotFolder(${job.hotFolderPath})`
-        : `${targetPrinter} [${job.scaleMode ?? "FIT"}]`
-
-      console.log(
-        `[PrintAgent] Processing job ${job.jobId} (#${job.orderDisplayId}, x${job.copies ?? 1}) → ${targetDest}`
-      )
-      try {
-        const result = await executePrintJob(
-          { ...job, cupsPrinterName: targetPrinter },
-          {
-            defaultCupsPrinter: cfg.printerName,
-            dryRun: cfg.dryRun,
-            outputDir: cfg.outputDir,
-            mediaOption: cfg.mediaOption,
-          }
-        )
-        console.log(
-          `[PrintAgent] Printed job ${job.jobId} successfully`,
-          result.outputPath ?? result.stdout ?? ""
-        )
-        socket.emit("print:ack", {
-          jobId: job.jobId,
-          status: "PRINTED",
-        })
-      } catch (err) {
-        const message = (err as Error).message
-        console.error(`[PrintAgent] Failed job ${job.jobId}:`, message)
-        socket.emit("print:ack", {
-          jobId: job.jobId,
-          status: "FAILED",
-          errorMessage: message,
-        })
-      }
-    })
-  }
-
-  socket.on("connect", () => {
-    console.log(`[PrintAgent] Connected to Intercom Hub (socket ${socket.id})`)
-    console.log(`[PrintAgent] Prêt ! Laissez cette fenêtre ouverte pour imprimer depuis vos tablettes.`)
-    socket.emit("agent:heartbeat", {
-      hostname: hostname(),
-      cupsPrinterName: cfg.printerName,
-      dryRun: cfg.dryRun,
-      timestamp: new Date().toISOString(),
-    })
-  })
-
-  socket.on("disconnect", (reason) => {
-    console.warn(`[PrintAgent] Disconnected from Hub: ${reason}`)
-  })
-
-  socket.on("connect_error", (err) => {
-    console.error(`[PrintAgent] Connection error: ${err.message}`)
-  })
-
-  socket.on("print:job", (job) => {
-    enqueue(job)
-  })
-
-  const heartbeatTimer = setInterval(() => {
-    if (socket.connected) {
-      socket.emit("agent:heartbeat", {
-        hostname: hostname(),
-        cupsPrinterName: cfg.printerName,
-        dryRun: cfg.dryRun,
-        timestamp: new Date().toISOString(),
-      })
+    const shutdown = () => {
+      manager.shutdownAll()
+      process.exit(0)
     }
-  }, 25_000)
+    process.on("SIGINT", shutdown)
+    process.on("SIGTERM", shutdown)
+    return
+  }
+
+  // 2. Desktop GUI mode (Windows .exe or local desktop)
+  const cfg = loadMultiAgentConfig()
+  const uiPort = Number(process.env.PRINT_AGENT_UI_PORT) || cfg.uiPort || 4123
+  const uiUrl = `http://127.0.0.1:${uiPort}`
+  const noBrowser = process.argv.includes("--no-browser")
+
+  // Single-instance check: if already running, just open the existing dashboard and exit
+  if (await isExistingAgentRunning(uiPort)) {
+    console.log(`[PrintAgent] Un Agent Intercom tourne déjà sur ${uiUrl} — ouverture du tableau de bord…`)
+    if (!noBrowser) openInBrowser(uiUrl)
+    setTimeout(() => process.exit(0), 500)
+    return
+  }
+
+  const manager = new PrintAgentManager(cfg)
 
   const shutdown = () => {
-    clearInterval(heartbeatTimer)
-    socket.disconnect()
+    manager.shutdownAll()
     process.exit(0)
   }
 
-  process.on("SIGINT", shutdown)
-  process.on("SIGTERM", shutdown)
+  const { server, url } = await startAgentUiServer(manager, uiPort, shutdown)
+
+  console.log("")
+  console.log("=================================================================")
+  console.log("   INTERCOM PRINT AGENT — Interface de gestion locale active")
+  console.log("=================================================================")
+  console.log(`   Tableau de bord : ${url}`)
+  console.log(`   Configuration   : ${manager.getConfigPath()}`)
+  console.log(`   Imprimantes     : ${cfg.printers.length} configurée(s)`)
+  console.log("   (Fermez proprement depuis le bouton rouge 'Arrêter l'Agent')")
+  console.log("=================================================================")
+  console.log("")
+
+  manager.addLog("info", `Agent démarré sur ${hostname()} (${process.platform}) — IHM sur ${url}`)
+  manager.startAllEnabled()
+
+  if (!noBrowser) {
+    openInBrowser(url)
+  }
+
+  process.on("SIGINT", () => {
+    server.close()
+    shutdown()
+  })
+  process.on("SIGTERM", () => {
+    server.close()
+    shutdown()
+  })
 }
 
 main().catch(async (err) => {

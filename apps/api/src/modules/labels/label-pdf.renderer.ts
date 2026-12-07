@@ -151,6 +151,7 @@ export async function renderProductLabelPdf(input: RenderProductLabelInput): Pro
         .fontSize(field.fontSizePt || 10)
         .text(value, xPt, yPt, {
           width: wPt,
+          height: Math.max(4, heightPt - yPt),
           align: field.align || "left",
           lineBreak: true,
         })

@@ -1,11 +1,39 @@
+import { randomUUID } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { createInterface } from "node:readline/promises"
-import { stdin as input, stdout as output } from "node:process"
 import { z } from "zod"
-import { listSystemPrinters } from "./printer.js"
 
-export const AgentConfigSchema = z.object({
+export const ScaleOverrideSchema = z.enum(["auto", "fit", "shrink", "noscale"]).default("auto")
+export type ScaleOverride = z.infer<typeof ScaleOverrideSchema>
+
+export const OrientationOverrideSchema = z.enum(["auto", "portrait", "landscape"]).default("auto")
+export type OrientationOverride = z.infer<typeof OrientationOverrideSchema>
+
+export const PrinterProfileSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  hubUrl: z.string().url(),
+  token: z.string().min(8),
+  printerName: z.string().min(1),
+  enabled: z.boolean().default(true),
+  dryRun: z.boolean().default(false),
+  outputDir: z.string().default("./printed-labels"),
+  mediaOption: z.string().default("w288h432"),
+  scaleOverride: ScaleOverrideSchema,
+  orientation: OrientationOverrideSchema,
+  paperName: z.string().default(""),
+})
+export type PrinterProfile = z.infer<typeof PrinterProfileSchema>
+
+export const MultiAgentConfigSchema = z.object({
+  version: z.literal(2).default(2),
+  uiPort: z.number().int().min(1024).max(65535).default(4123),
+  printers: z.array(PrinterProfileSchema).default([]),
+})
+export type MultiAgentConfig = z.infer<typeof MultiAgentConfigSchema>
+
+// Legacy v1 single-printer config schema (migrated automatically to v2)
+const LegacyAgentConfigSchema = z.object({
   hubUrl: z.string().url(),
   token: z.string().min(8),
   printerName: z.string().min(1),
@@ -14,127 +42,98 @@ export const AgentConfigSchema = z.object({
   mediaOption: z.string().default("w288h432"),
 })
 
-export type AgentConfig = z.infer<typeof AgentConfigSchema>
-
 export function isPackagedBinary(): boolean {
   return Boolean((process as unknown as { pkg?: unknown }).pkg)
 }
 
 export function getConfigFilePath(): string {
+  if (process.env.PRINT_AGENT_CONFIG_PATH) {
+    return process.env.PRINT_AGENT_CONFIG_PATH
+  }
   const baseDir = isPackagedBinary() ? dirname(process.execPath) : process.cwd()
   return join(baseDir, "intercom-agent.json")
 }
 
-export function loadSavedConfig(): AgentConfig | null {
-  const path = getConfigFilePath()
-  if (!existsSync(path)) return null
+export function loadMultiAgentConfig(configPath = getConfigFilePath()): MultiAgentConfig {
+  if (!existsSync(configPath)) {
+    return MultiAgentConfigSchema.parse({ version: 2, uiPort: 4123, printers: [] })
+  }
+
   try {
-    const raw = JSON.parse(readFileSync(path, "utf8"))
-    return AgentConfigSchema.parse(raw)
-  } catch {
-    return null
-  }
-}
+    const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>
 
-export function saveConfig(cfg: AgentConfig): string {
-  const path = getConfigFilePath()
-  writeFileSync(path, JSON.stringify(cfg, null, 2) + "\n", "utf8")
-  return path
-}
-
-export async function resolveAgentConfig(forceWizard = false): Promise<AgentConfig> {
-  const defaultPrinterName =
-    process.platform === "win32" ? "DYMO LabelWriter 4XL" : "DYMO_LabelWriter_4XL"
-
-  // 1. Environment variables take priority (used by Docker / systemd / PowerShell scripts)
-  if (!forceWizard && process.env.PRINT_AGENT_TOKEN) {
-    return AgentConfigSchema.parse({
-      hubUrl: process.env.PRINT_AGENT_HUB_URL || "http://localhost:4000",
-      token: process.env.PRINT_AGENT_TOKEN,
-      printerName: process.env.PRINT_AGENT_CUPS_PRINTER || defaultPrinterName,
-      dryRun: (process.env.PRINT_AGENT_DRY_RUN || "false").toLowerCase() === "true",
-      outputDir: process.env.PRINT_AGENT_OUTPUT_DIR || "./printed-labels",
-      mediaOption: process.env.PRINT_AGENT_MEDIA || "w288h432",
-    })
-  }
-
-  // 2. Saved config file next to the .exe (intercom-agent.json)
-  if (!forceWizard) {
-    const saved = loadSavedConfig()
-    if (saved) {
-      return saved
-    }
-  }
-
-  // 3. First-run interactive setup wizard (no Node/Git/env knowledge needed!)
-  console.log("")
-  console.log("==============================================================")
-  console.log("   INTERCOM PRINT AGENT — Configuration initiale (1ère fois)")
-  console.log("==============================================================")
-  console.log("")
-
-  const rl = createInterface({ input, output })
-  try {
-    const saved = loadSavedConfig()
-    const defaultHub = saved?.hubUrl || "http://141.94.246.150:8088"
-    const hubAnswer = (await rl.question(`1. URL du serveur Intercom [${defaultHub}] : `)).trim()
-    const hubUrl = (hubAnswer || defaultHub).replace(/\/+$/, "")
-
-    const tokenPrompt = saved?.token
-      ? `2. Token Print Agent (pa_...) [Entrée pour garder l'actuel] : `
-      : `2. Token Print Agent (copié depuis Intercom → Imprimantes, pa_...) : `
-    const tokenAnswer = (await rl.question(tokenPrompt)).trim()
-    const token = tokenAnswer || saved?.token || ""
-
-    if (token.length < 8) {
-      throw new Error("Token Print Agent invalide (doit commencer par pa_...).")
-    }
-
-    console.log("\nDétection des imprimantes installées sur ce PC...")
-    const detected = await listSystemPrinters()
-    const printerMatch = detected.find((p) => /dymo|4xl|primera|lx610/i.test(p))
-    const suggestedPrinter = printerMatch || saved?.printerName || defaultPrinterName
-
-    if (detected.length > 0) {
-      console.log("Imprimantes trouvées :")
-      detected.forEach((name, idx) => {
-        const mark = name === suggestedPrinter ? "  <-- (recommandée)" : ""
-        console.log(`  [${idx + 1}] ${name}${mark}`)
-      })
-    } else {
-      console.log("  (Aucune imprimante détectée automatiquement — saisissez son nom exact)")
-    }
-
-    const printerAnswer = (
-      await rl.question(
-        `\n3. Numéro ou nom exact de l'imprimante [${suggestedPrinter}] : `
-      )
-    ).trim()
-
-    let printerName = suggestedPrinter
-    if (printerAnswer) {
-      const asNum = Number(printerAnswer)
-      if (Number.isInteger(asNum) && asNum >= 1 && asNum <= detected.length) {
-        printerName = detected[asNum - 1]!
-      } else {
-        printerName = printerAnswer
+    // v2 format (must explicitly have version === 2 or printers array)
+    if (raw.version === 2 || Array.isArray(raw.printers)) {
+      const parsedV2 = MultiAgentConfigSchema.safeParse(raw)
+      if (parsedV2.success) {
+        return parsedV2.data
       }
     }
 
-    const cfg = AgentConfigSchema.parse({
-      hubUrl,
-      token,
-      printerName,
-      dryRun: false,
-      outputDir: "./printed-labels",
-      mediaOption: "w288h432",
-    })
-
-    const savedPath = saveConfig(cfg)
-    console.log(`\nConfiguration enregistrée dans : ${savedPath}`)
-    console.log("(Pour reconfigurer plus tard, supprimez ce fichier ou lancez avec --configure)\n")
-    return cfg
-  } finally {
-    rl.close()
+    // Migrate legacy v1 single-printer config automatically
+    const parsedV1 = LegacyAgentConfigSchema.safeParse(raw)
+    if (parsedV1.success) {
+      const migrated: MultiAgentConfig = {
+        version: 2,
+        uiPort: 4123,
+        printers: [
+          {
+            id: randomUUID(),
+            label: parsedV1.data.printerName,
+            hubUrl: parsedV1.data.hubUrl.replace(/\/+$/, ""),
+            token: parsedV1.data.token,
+            printerName: parsedV1.data.printerName,
+            enabled: true,
+            dryRun: parsedV1.data.dryRun,
+            outputDir: parsedV1.data.outputDir,
+            mediaOption: parsedV1.data.mediaOption,
+            scaleOverride: "auto",
+            orientation: "auto",
+            paperName: "",
+          },
+        ],
+      }
+      saveMultiAgentConfig(migrated, configPath)
+      return migrated
+    }
+  } catch {
+    // Fall back to empty config if corrupted
   }
+
+  return MultiAgentConfigSchema.parse({ version: 2, uiPort: 4123, printers: [] })
+}
+
+export function saveMultiAgentConfig(
+  cfg: MultiAgentConfig,
+  configPath = getConfigFilePath()
+): string {
+  const clean = MultiAgentConfigSchema.parse(cfg)
+  writeFileSync(configPath, JSON.stringify(clean, null, 2) + "\n", "utf8")
+  return configPath
+}
+
+/**
+ * Returns a single profile from environment variables when running headless
+ * (Docker / Raspberry Pi systemd / CI).
+ */
+export function loadHeadlessEnvProfile(): PrinterProfile | null {
+  if (!process.env.PRINT_AGENT_TOKEN) return null
+  const defaultPrinterName =
+    process.platform === "win32" ? "DYMO LabelWriter 4XL" : "DYMO_LabelWriter_4XL"
+  const printerName = process.env.PRINT_AGENT_CUPS_PRINTER || defaultPrinterName
+
+  return PrinterProfileSchema.parse({
+    id: "env-default",
+    label: printerName,
+    hubUrl: (process.env.PRINT_AGENT_HUB_URL || "http://localhost:4000").replace(/\/+$/, ""),
+    token: process.env.PRINT_AGENT_TOKEN,
+    printerName,
+    enabled: true,
+    dryRun: (process.env.PRINT_AGENT_DRY_RUN || "false").toLowerCase() === "true",
+    outputDir: process.env.PRINT_AGENT_OUTPUT_DIR || "./printed-labels",
+    mediaOption: process.env.PRINT_AGENT_MEDIA || "w288h432",
+    scaleOverride: (process.env.PRINT_AGENT_SCALE as ScaleOverride) || "auto",
+    orientation: (process.env.PRINT_AGENT_ORIENTATION as OrientationOverride) || "auto",
+    paperName: process.env.PRINT_AGENT_PAPER || "",
+  })
 }
