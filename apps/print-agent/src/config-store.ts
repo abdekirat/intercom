@@ -92,8 +92,8 @@ export async function resolveAgentConfig(forceWizard = false): Promise<AgentConf
 
     console.log("\nDétection des imprimantes installées sur ce PC...")
     const detected = await listSystemPrinters()
-    const dymoMatch = detected.find((p) => /dymo|4xl/i.test(p))
-    const suggestedPrinter = dymoMatch || saved?.printerName || defaultPrinterName
+    const printerMatch = detected.find((p) => /dymo|4xl|primera|lx610/i.test(p))
+    const suggestedPrinter = printerMatch || saved?.printerName || defaultPrinterName
 
     if (detected.length > 0) {
       console.log("Imprimantes trouvées :")

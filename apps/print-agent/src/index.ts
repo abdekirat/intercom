@@ -40,8 +40,8 @@ async function main() {
 
   const platformLabel =
     process.platform === "win32"
-      ? "LIVE WINDOWS (Impression silencieuse → Dymo 4XL)"
-      : "LIVE CUPS (USB Dymo 4XL)"
+      ? "LIVE WINDOWS (Impression silencieuse — Dymo 4XL / Primera LX610e / Hot Folder)"
+      : "LIVE CUPS (Impression silencieuse — Dymo 4XL / Primera / Hot Folder)"
 
   console.log(`[PrintAgent] Starting Intercom Print Agent on ${hostname()} (${process.platform})`)
   console.log(`[PrintAgent] Target Hub     : ${hubUrl}`)
@@ -81,8 +81,12 @@ async function main() {
           ? cfg.printerName
           : job.cupsPrinterName || cfg.printerName
 
+      const targetDest = job.hotFolderPath
+        ? `HotFolder(${job.hotFolderPath})`
+        : `${targetPrinter} [${job.scaleMode ?? "FIT"}]`
+
       console.log(
-        `[PrintAgent] Processing job ${job.jobId} (order #${job.orderDisplayId}) → ${targetPrinter}`
+        `[PrintAgent] Processing job ${job.jobId} (#${job.orderDisplayId}, x${job.copies ?? 1}) → ${targetDest}`
       )
       try {
         const result = await executePrintJob(

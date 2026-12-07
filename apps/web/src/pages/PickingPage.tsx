@@ -17,6 +17,7 @@ import {
   Printer,
   RotateCcw,
   Scale,
+  Tag,
   Truck,
   Unlock,
 } from "lucide-react"
@@ -24,8 +25,10 @@ import {
   canForceUnlock,
   getOrderPickingProgress,
   type PickerOrderDTO,
+  type PickerOrderItemDTO,
   type PrintJobSummaryDTO,
 } from "@intercom/shared"
+import { ProductLabelPrintModal } from "../components/ProductLabelPrintModal"
 import { useApp } from "../context/AppContext"
 import { api, ApiError, getLabelPdfUrl } from "../lib/api"
 
@@ -63,6 +66,7 @@ export function PickingPage() {
   const [toast, setToast] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null)
   const [shipping, setShipping] = useState(false)
   const [lastPrintJob, setLastPrintJob] = useState<PrintJobSummaryDTO | null>(null)
+  const [labelModalItem, setLabelModalItem] = useState<PickerOrderItemDTO | null>(null)
 
   const hidBufferRef = useRef("")
   const hidLastKeyAtRef = useRef(0)
@@ -657,6 +661,14 @@ export function PickingPage() {
                             EAN: {item.barcode}
                           </span>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setLabelModalItem(item)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-0.5 font-sans text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer transition"
+                        >
+                          <Tag className="h-3 w-3" />
+                          Étiquette produit
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -736,6 +748,19 @@ export function PickingPage() {
           )}
         </div>
       </div>
+
+      {/* Product Label Print Modal (Primera LX610e) */}
+      {labelModalItem && (
+        <ProductLabelPrintModal
+          item={labelModalItem}
+          printers={printers}
+          onClose={() => setLabelModalItem(null)}
+          onPrinted={(msg) => {
+            playTone(true)
+            showToast("ok", msg)
+          }}
+        />
+      )}
 
       {/* Sticky Bottom Thumb-Zone Action Bar */}
       {order.status !== "SHIPPED" && order.status !== "CANCELED" && (

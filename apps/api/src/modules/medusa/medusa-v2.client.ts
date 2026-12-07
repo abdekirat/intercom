@@ -289,6 +289,111 @@ export class MedusaV2Client {
   }
 
   /**
+   * Lists products and variants from Medusa v2 (strictly price-free logistics/label data)
+   * so warehouse staff can auto-fill Primera LX610e product labels from Medusa catalog.
+   */
+  async listProducts(search?: string, limit = 30): Promise<
+    Array<{
+      productId: string
+      productTitle: string
+      thumbnail: string | null
+      variantId: string
+      variantTitle: string | null
+      sku: string | null
+      barcode: string | null
+      weightGrams: number | null
+      metadata: Record<string, string>
+    }>
+  > {
+    const params = new URLSearchParams({
+      limit: String(limit),
+      fields: "id,title,thumbnail,metadata,*variants",
+    })
+    if (search?.trim()) {
+      params.set("q", search.trim())
+    }
+
+    const data = await this.request<{
+      products?: Array<{
+        id: string
+        title?: string | null
+        thumbnail?: string | null
+        metadata?: Record<string, unknown> | null
+        variants?: Array<{
+          id: string
+          title?: string | null
+          sku?: string | null
+          barcode?: string | null
+          weight?: number | null
+          metadata?: Record<string, unknown> | null
+        }> | null
+      }>
+    }>(`/admin/products?${params.toString()}`)
+
+    const flattenMeta = (
+      prodMeta?: Record<string, unknown> | null,
+      varMeta?: Record<string, unknown> | null
+    ): Record<string, string> => {
+      const merged: Record<string, string> = {}
+      for (const src of [prodMeta, varMeta]) {
+        if (!src || typeof src !== "object") continue
+        for (const [k, v] of Object.entries(src)) {
+          if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+            merged[k] = String(v)
+          }
+        }
+      }
+      return merged
+    }
+
+    const results: Array<{
+      productId: string
+      productTitle: string
+      thumbnail: string | null
+      variantId: string
+      variantTitle: string | null
+      sku: string | null
+      barcode: string | null
+      weightGrams: number | null
+      metadata: Record<string, string>
+    }> = []
+
+    for (const prod of data.products ?? []) {
+      const variants = prod.variants ?? []
+      if (variants.length === 0) {
+        results.push({
+          productId: prod.id,
+          productTitle: prod.title ?? "Produit",
+          thumbnail: prod.thumbnail ?? null,
+          variantId: prod.id,
+          variantTitle: null,
+          sku: null,
+          barcode: null,
+          weightGrams: null,
+          metadata: flattenMeta(prod.metadata, null),
+        })
+        continue
+      }
+
+      for (const v of variants) {
+        results.push({
+          productId: prod.id,
+          productTitle: prod.title ?? "Produit",
+          thumbnail: prod.thumbnail ?? null,
+          variantId: v.id,
+          variantTitle: v.title ?? null,
+          sku: v.sku ?? null,
+          barcode: v.barcode ?? null,
+          weightGrams: typeof v.weight === "number" ? Math.round(v.weight) : null,
+          metadata: flattenMeta(prod.metadata, v.metadata),
+        })
+      }
+    }
+
+    return results
+  }
+
+  /**
    * Synchronizes shipping completion back to Medusa v2.
    * Handles BOTH store setups:
    * - Stores with auto-fulfillment (an active unshipped fulfillment already exists)

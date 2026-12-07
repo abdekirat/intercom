@@ -33,7 +33,30 @@ enum ShippingProvider {
 
 enum PrinterDriver {
   AGENT_CUPS
+  AGENT_HOTFOLDER
   PRINTNODE
+}
+
+enum PrinterRole {
+  SHIPPING
+  PRODUCT_LABEL
+  BOTH
+}
+
+enum PrintScaleMode {
+  FIT
+  NOSCALE
+}
+
+enum LabelCutMode {
+  PRE_DIECUT
+  CONTINUOUS_CUT
+}
+
+enum LabelCutShape {
+  RECTANGLE
+  ROUNDED
+  CIRCLE
 }
 
 enum PrinterStatus {
@@ -90,8 +113,9 @@ model Store {
   createdAt                        DateTime         @default(now())
   updatedAt                        DateTime         @updatedAt
 
-  memberships StoreMembership[]
-  orders      Order[]
+  memberships    StoreMembership[]
+  orders         Order[]
+  labelTemplates LabelTemplate[]
 }
 
 model StoreMembership {
@@ -163,21 +187,48 @@ model OrderItem {
 }
 
 model Printer {
-  id                       String        @id @default(cuid())
+  id                       String         @id @default(cuid())
   name                     String
-  location                 String        @default("Poste principal")
-  driver                   PrinterDriver @default(AGENT_CUPS)
-  agentTokenHash           String?       @unique
+  location                 String         @default("Poste principal")
+  role                     PrinterRole    @default(SHIPPING)
+  driver                   PrinterDriver  @default(AGENT_CUPS)
+  scaleMode                PrintScaleMode @default(FIT)
+  agentTokenHash           String?        @unique
   cupsPrinterName          String?
+  hotFolderPath            String?
   printNodePrinterId       Int?
   printNodeApiKeyEncrypted String?
-  status                   PrinterStatus @default(OFFLINE)
+  status                   PrinterStatus  @default(OFFLINE)
   lastSeenAt               DateTime?
-  createdAt                DateTime      @default(now())
-  updatedAt                DateTime      @updatedAt
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
 
   defaultForUsers User[]     @relation("UserDefaultPrinter")
   printJobs       PrintJob[]
+}
+
+model LabelTemplate {
+  id                String        @id @default(cuid())
+  code              String        @unique
+  name              String
+  storeId           String?
+  medusaSku         String?
+  widthMm           Float         @default(70)
+  heightMm          Float         @default(45)
+  cutMode           LabelCutMode  @default(PRE_DIECUT)
+  cutShape          LabelCutShape @default(ROUNDED)
+  cutCornerRadiusMm Float         @default(3)
+  backgroundDataUrl String?       @db.Text
+  backgroundUrl     String?
+  fieldsJson        Json          @default("[]")
+  defaultCopies     Int           @default(1)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  store Store? @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  @@index([storeId])
+  @@index([medusaSku])
 }
 
 model PrintJob {

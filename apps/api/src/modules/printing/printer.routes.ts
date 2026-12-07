@@ -16,8 +16,11 @@ function serializePrinter(printer: {
   id: string
   name: string
   location: string
-  driver: "AGENT_CUPS" | "PRINTNODE"
+  role: "SHIPPING" | "PRODUCT_LABEL" | "BOTH"
+  driver: "AGENT_CUPS" | "AGENT_HOTFOLDER" | "PRINTNODE"
+  scaleMode: "FIT" | "NOSCALE"
   cupsPrinterName: string | null
+  hotFolderPath: string | null
   printNodePrinterId: number | null
   status: "ONLINE" | "OFFLINE"
   lastSeenAt: Date | null
@@ -34,8 +37,11 @@ function serializePrinter(printer: {
     id: printer.id,
     name: printer.name,
     location: printer.location,
+    role: printer.role,
     driver: printer.driver,
+    scaleMode: printer.scaleMode,
     cupsPrinterName: printer.cupsPrinterName,
+    hotFolderPath: printer.hotFolderPath,
     printNodePrinterId: printer.printNodePrinterId,
     status: effectiveStatus,
     lastSeenAt: printer.lastSeenAt?.toISOString() ?? null,
@@ -58,7 +64,7 @@ export async function registerPrinterRoutes(app: FastifyInstance): Promise<void>
     const body = CreatePrinterSchema.parse(request.body)
     let agentToken: string | undefined
 
-    if (body.driver === "AGENT_CUPS") {
+    if (body.driver === "AGENT_CUPS" || body.driver === "AGENT_HOTFOLDER") {
       agentToken = generateOpaqueToken("pa")
     }
 
@@ -66,10 +72,16 @@ export async function registerPrinterRoutes(app: FastifyInstance): Promise<void>
       data: {
         name: body.name,
         location: body.location,
+        role: body.role,
         driver: body.driver,
+        scaleMode: body.scaleMode,
         cupsPrinterName:
           body.driver === "AGENT_CUPS"
             ? body.cupsPrinterName || "DYMO_LabelWriter_4XL"
+            : null,
+        hotFolderPath:
+          body.driver === "AGENT_HOTFOLDER"
+            ? body.hotFolderPath || "C:\\Intercom\\PrimeraHotFolder"
             : null,
         agentTokenHash: agentToken ? hashToken(agentToken) : null,
         printNodePrinterId: body.driver === "PRINTNODE" ? body.printNodePrinterId ?? null : null,

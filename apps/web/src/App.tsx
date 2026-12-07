@@ -4,6 +4,7 @@ import { AppProvider, useApp } from "./context/AppContext"
 import { AdminPrintersPage } from "./pages/AdminPrintersPage"
 import { AdminStoresPage } from "./pages/AdminStoresPage"
 import { GuidePage } from "./pages/GuidePage"
+import { LabelsPage } from "./pages/LabelsPage"
 import { LoginPage } from "./pages/LoginPage"
 import { PickingPage } from "./pages/PickingPage"
 import { QueuePage } from "./pages/QueuePage"
@@ -28,6 +29,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<QueuePage />} />
         <Route path="/orders/:orderId" element={<PickingPage />} />
+        <Route path="/labels" element={<LabelsPage />} />
         <Route path="/admin/stores" element={<AdminStoresPage />} />
         <Route path="/admin/printers" element={<AdminPrintersPage />} />
         <Route path="/guide" element={<GuidePage />} />

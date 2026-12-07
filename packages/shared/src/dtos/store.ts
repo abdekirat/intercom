@@ -7,8 +7,14 @@ export type ShippingProviderType = z.infer<typeof ShippingProviderTypeSchema>
 export const MedusaAuthTypeSchema = z.enum(["API_KEY", "EMAIL_PASSWORD"])
 export type MedusaAuthType = z.infer<typeof MedusaAuthTypeSchema>
 
-export const PrinterDriverSchema = z.enum(["AGENT_CUPS", "PRINTNODE"])
+export const PrinterDriverSchema = z.enum(["AGENT_CUPS", "AGENT_HOTFOLDER", "PRINTNODE"])
 export type PrinterDriver = z.infer<typeof PrinterDriverSchema>
+
+export const PrinterRoleSchema = z.enum(["SHIPPING", "PRODUCT_LABEL", "BOTH"])
+export type PrinterRole = z.infer<typeof PrinterRoleSchema>
+
+export const PrintScaleModeSchema = z.enum(["FIT", "NOSCALE"])
+export type PrintScaleMode = z.infer<typeof PrintScaleModeSchema>
 
 export const PrinterStatusSchema = z.enum(["ONLINE", "OFFLINE"])
 export type PrinterStatus = z.infer<typeof PrinterStatusSchema>
@@ -108,8 +114,11 @@ export const PrinterSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   location: z.string(),
+  role: PrinterRoleSchema.default("SHIPPING"),
   driver: PrinterDriverSchema,
+  scaleMode: PrintScaleModeSchema.default("FIT"),
   cupsPrinterName: z.string().nullable(),
+  hotFolderPath: z.string().nullable().optional(),
   printNodePrinterId: z.number().int().nullable(),
   status: PrinterStatusSchema,
   lastSeenAt: z.string().nullable(),
@@ -120,8 +129,11 @@ export type PrinterSummaryDTO = z.infer<typeof PrinterSummarySchema>
 export const CreatePrinterSchema = z.object({
   name: z.string().min(2).max(100),
   location: z.string().min(1).max(120).default("Poste principal"),
+  role: PrinterRoleSchema.default("SHIPPING"),
   driver: PrinterDriverSchema.default("AGENT_CUPS"),
+  scaleMode: PrintScaleModeSchema.default("FIT"),
   cupsPrinterName: z.string().optional(),
+  hotFolderPath: z.string().optional(),
   printNodePrinterId: z.number().int().positive().optional(),
   printNodeApiKey: z.string().optional(),
 })

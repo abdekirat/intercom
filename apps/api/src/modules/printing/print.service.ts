@@ -10,6 +10,7 @@ export interface EnqueuePrintInput {
   pdfBuffer: Buffer
   orderId?: string | null
   orderDisplayId: string
+  copies?: number
   requestedByUserId?: string | null
 }
 
@@ -73,15 +74,16 @@ export async function dispatchPrintJob(input: EnqueuePrintInput): Promise<PrintJ
       errorMessage: job.errorMessage,
     })
   } else {
-    // AGENT_CUPS driver: send over persistent outbound WebSocket if agent is online,
-    // otherwise keep QUEUED for automatic flush on reconnect.
+    // AGENT_CUPS or AGENT_HOTFOLDER driver: send over persistent outbound WebSocket
     const sent = realtimeHub.dispatchToAgent(printer.id, {
       jobId: job.id,
       orderId: job.orderId,
       orderDisplayId: input.orderDisplayId,
       cupsPrinterName: printer.cupsPrinterName ?? "DYMO_LabelWriter_4XL",
       pdfBase64,
-      copies: 1,
+      copies: Math.max(1, input.copies ?? 1),
+      scaleMode: printer.scaleMode,
+      hotFolderPath: printer.driver === "AGENT_HOTFOLDER" ? printer.hotFolderPath : null,
     })
 
     if (sent) {

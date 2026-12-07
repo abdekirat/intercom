@@ -421,6 +421,31 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
     }
   )
 
+  // Search Medusa v2 products/variants (strictly price-free) for Primera LX610e labels
+  app.get<{ Params: { id: string } }>(
+    "/api/stores/:id/medusa-products",
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      if (!assertStoreAccess(request.authUser!, request.params.id, "PREPARER")) {
+        return reply.status(403).send({ error: "Accès refusé à cette boutique" })
+      }
+      const query = z.object({ q: z.string().optional() }).parse(request.query)
+      const store = await prisma.store.findUniqueOrThrow({ where: { id: request.params.id } })
+      const apiKey = decryptSecret(store.medusaApiKeyEncrypted, config.ENCRYPTION_KEY)
+      const client = new MedusaV2Client({
+        baseUrl: store.medusaUrl,
+        apiKey,
+        allowInsecureTls: store.allowInsecureTls,
+      })
+      try {
+        const products = await client.listProducts(query.q, 40)
+        return { products }
+      } catch (err) {
+        throw new DomainError(502, (err as Error).message)
+      }
+    }
+  )
+
   // Store RBAC memberships
   app.get<{ Params: { id: string } }>(
     "/api/stores/:id/members",

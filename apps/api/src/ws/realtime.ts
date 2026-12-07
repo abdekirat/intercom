@@ -125,7 +125,7 @@ export class RealtimeHub {
           where: { agentTokenHash: tokenHash },
         })
 
-        if (!printer || printer.driver !== "AGENT_CUPS") {
+        if (!printer || (printer.driver !== "AGENT_CUPS" && printer.driver !== "AGENT_HOTFOLDER")) {
           return next(new Error("Invalid print agent token"))
         }
 
@@ -233,6 +233,8 @@ export class RealtimeHub {
         cupsPrinterName: printer.cupsPrinterName ?? "DYMO_LabelWriter_4XL",
         pdfBase64: job.pdfBase64,
         copies: 1,
+        scaleMode: printer.scaleMode,
+        hotFolderPath: printer.driver === "AGENT_HOTFOLDER" ? printer.hotFolderPath : null,
       })
 
       if (dispatched) {

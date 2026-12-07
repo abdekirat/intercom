@@ -3,9 +3,20 @@ import { Copy, Download, KeyRound, Plus, Printer, RotateCcw, Send } from "lucide
 
 const WINDOWS_EXE_URL =
   "https://github.com/abdekirat/intercom/releases/download/print-agent-latest/intercom-print-agent-win-x64.exe"
-import type { PrintJobSummaryDTO } from "@intercom/shared"
+import type {
+  PrintJobSummaryDTO,
+  PrintScaleMode,
+  PrinterDriver,
+  PrinterRole,
+} from "@intercom/shared"
 import { useApp } from "../context/AppContext"
 import { api, ApiError } from "../lib/api"
+
+const ROLE_LABELS: Record<PrinterRole, string> = {
+  SHIPPING: "Colissimo 10×15",
+  PRODUCT_LABEL: "Étiquettes Produits",
+  BOTH: "Polyvalente",
+}
 
 export function AdminPrintersPage() {
   const { printers, refreshPrinters, socket } = useApp()
@@ -20,11 +31,46 @@ export function AdminPrintersPage() {
   const [form, setForm] = useState({
     name: "",
     location: "Table d'emballage 1",
-    driver: "AGENT_CUPS" as "AGENT_CUPS" | "PRINTNODE",
-    cupsPrinterName: "DYMO_LabelWriter_4XL",
+    driver: "AGENT_CUPS" as PrinterDriver,
+    role: "SHIPPING" as PrinterRole,
+    scaleMode: "FIT" as PrintScaleMode,
+    cupsPrinterName: "DYMO LabelWriter 4XL",
+    hotFolderPath: "C:\\Intercom\\PrimeraHotFolder",
     printNodePrinterId: "",
     printNodeApiKey: "",
   })
+
+  const applyPreset = (preset: "dymo" | "primera_direct" | "primera_hotfolder") => {
+    if (preset === "dymo") {
+      setForm((f) => ({
+        ...f,
+        name: "Dymo 4XL — Poste 1",
+        driver: "AGENT_CUPS",
+        role: "SHIPPING",
+        scaleMode: "FIT",
+        cupsPrinterName: "DYMO LabelWriter 4XL",
+      }))
+    } else if (preset === "primera_direct") {
+      setForm((f) => ({
+        ...f,
+        name: "Primera LX610e — Prédécoupé",
+        driver: "AGENT_CUPS",
+        role: "PRODUCT_LABEL",
+        scaleMode: "NOSCALE",
+        cupsPrinterName: "Primera LX610e",
+      }))
+    } else {
+      setForm((f) => ({
+        ...f,
+        name: "Primera LX610e — Découpe CutContour",
+        driver: "AGENT_HOTFOLDER",
+        role: "PRODUCT_LABEL",
+        scaleMode: "NOSCALE",
+        cupsPrinterName: "Primera LX610e",
+        hotFolderPath: "C:\\Intercom\\PrimeraHotFolder",
+      }))
+    }
+  }
 
   const loadJobs = useCallback(async () => {
     const res = await api.listPrintJobs()
@@ -54,7 +100,10 @@ export function AdminPrintersPage() {
         name: form.name,
         location: form.location,
         driver: form.driver,
-        cupsPrinterName: form.driver === "AGENT_CUPS" ? form.cupsPrinterName : undefined,
+        role: form.role,
+        scaleMode: form.scaleMode,
+        cupsPrinterName: form.driver !== "PRINTNODE" ? form.cupsPrinterName : undefined,
+        hotFolderPath: form.driver === "AGENT_HOTFOLDER" ? form.hotFolderPath : undefined,
         printNodePrinterId:
           form.driver === "PRINTNODE" ? Number(form.printNodePrinterId) : undefined,
         printNodeApiKey: form.driver === "PRINTNODE" ? form.printNodeApiKey : undefined,
@@ -96,10 +145,10 @@ export function AdminPrintersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-slate-950">
-            Imprimantes Dymo 4XL & File d'impression
+            Imprimantes (Dymo 4XL & Primera LX610e)
           </h1>
           <p className="text-sm text-slate-500">
-            Pilotez vos Dymo LabelWriter 4XL USB via le Print Agent (Raspberry Pi / PC) ou PrintNode.
+            Pilotez vos Dymo 4XL (Colissimo 10×15) et Primera LX610e (Étiquettes produits couleur 1:1 ou Hot Folder CutContour) via le Print Agent.
           </p>
         </div>
 
@@ -158,7 +207,32 @@ export function AdminPrintersPage() {
           onSubmit={handleCreate}
           className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 space-y-4"
         >
-          <h2 className="text-lg font-extrabold text-slate-950">Nouvelle imprimante Dymo 4XL</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold text-slate-950">Nouvelle imprimante</h2>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyPreset("dymo")}
+                className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+              >
+                Pré-remplir Dymo 4XL
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset("primera_direct")}
+                className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              >
+                Primera LX610e (Prédécoupé 1:1)
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset("primera_hotfolder")}
+                className="rounded-xl bg-fuchsia-50 px-3 py-1.5 text-xs font-bold text-fuchsia-700 hover:bg-fuchsia-100 cursor-pointer"
+              >
+                Primera LX610e (Hot Folder CutContour)
+              </button>
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <label className="space-y-1 text-sm font-semibold">
               <span>Nom du poste</span>
@@ -166,7 +240,7 @@ export function AdminPrintersPage() {
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Dymo 4XL — Poste 2"
+                placeholder="Primera LX610e — Atelier"
                 className="w-full h-11 rounded-xl border border-slate-300 px-3"
               />
             </label>
@@ -184,22 +258,59 @@ export function AdminPrintersPage() {
               <select
                 value={form.driver}
                 onChange={(e) =>
-                  setForm({ ...form, driver: e.target.value as "AGENT_CUPS" | "PRINTNODE" })
+                  setForm({ ...form, driver: e.target.value as PrinterDriver })
                 }
                 className="w-full h-11 rounded-xl border border-slate-300 px-3 bg-white"
               >
-                <option value="AGENT_CUPS">Agent Maison (Raspberry Pi / PC + CUPS — 0 €/mois)</option>
+                <option value="AGENT_CUPS">Print Agent Direct (Windows / CUPS — 0 €/mois)</option>
+                <option value="AGENT_HOTFOLDER">Print Agent Hot Folder (PTCreate Pro CutContour)</option>
                 <option value="PRINTNODE">PrintNode Cloud API</option>
               </select>
             </label>
 
+            <label className="space-y-1 text-sm font-semibold">
+              <span>Usage principal</span>
+              <select
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value as PrinterRole })}
+                className="w-full h-11 rounded-xl border border-slate-300 px-3 bg-white"
+              >
+                <option value="SHIPPING">Étiquettes expédition (Colissimo 10×15)</option>
+                <option value="PRODUCT_LABEL">Étiquettes produits (Primera LX610e)</option>
+                <option value="BOTH">Les deux</option>
+              </select>
+            </label>
+
+            <label className="space-y-1 text-sm font-semibold">
+              <span>Échelle d'impression</span>
+              <select
+                value={form.scaleMode}
+                onChange={(e) => setForm({ ...form, scaleMode: e.target.value as PrintScaleMode })}
+                className="w-full h-11 rounded-xl border border-slate-300 px-3 bg-white"
+              >
+                <option value="FIT">Ajuster à la page (Dymo 10×15)</option>
+                <option value="NOSCALE">Taille réelle 1:1 mm (Primera LX610e)</option>
+              </select>
+            </label>
+
             {form.driver === "AGENT_CUPS" ? (
-              <label className="space-y-1 text-sm font-semibold md:col-span-2">
-                <span>Nom d'imprimante CUPS</span>
+              <label className="space-y-1 text-sm font-semibold">
+                <span>Nom imprimante Windows / CUPS</span>
                 <input
                   required
                   value={form.cupsPrinterName}
                   onChange={(e) => setForm({ ...form, cupsPrinterName: e.target.value })}
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono"
+                />
+              </label>
+            ) : form.driver === "AGENT_HOTFOLDER" ? (
+              <label className="space-y-1 text-sm font-semibold">
+                <span>Dossier Hot Folder (PTCreate Pro)</span>
+                <input
+                  required
+                  value={form.hotFolderPath}
+                  onChange={(e) => setForm({ ...form, hotFolderPath: e.target.value })}
+                  placeholder="C:\Intercom\PrimeraHotFolder"
                   className="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono"
                 />
               </label>
@@ -260,11 +371,23 @@ export function AdminPrintersPage() {
                   <Printer className="h-6 w-6" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-950">{p.name}</h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-lg font-black text-slate-950">{p.name}</h3>
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                      {ROLE_LABELS[p.role ?? "SHIPPING"]}
+                    </span>
+                    {p.scaleMode === "NOSCALE" && (
+                      <span className="rounded-md bg-fuchsia-50 px-2 py-0.5 text-[10px] font-extrabold text-fuchsia-700">
+                        1:1 mm
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500">
                     {p.location} ·{" "}
-                    {p.driver === "AGENT_CUPS"
-                      ? `CUPS (${p.cupsPrinterName})`
+                    {p.driver === "AGENT_HOTFOLDER"
+                      ? `Hot Folder (${p.hotFolderPath})`
+                      : p.driver === "AGENT_CUPS"
+                      ? `Agent (${p.cupsPrinterName})`
                       : `PrintNode #${p.printNodePrinterId}`}
                   </p>
                 </div>
@@ -294,7 +417,7 @@ export function AdminPrintersPage() {
                 <Send className="h-4 w-4" />
                 Étiquette de test 10×15
               </button>
-              {p.driver === "AGENT_CUPS" && (
+              {(p.driver === "AGENT_CUPS" || p.driver === "AGENT_HOTFOLDER") && (
                 <button
                   type="button"
                   onClick={() => void handleRotate(p.id)}

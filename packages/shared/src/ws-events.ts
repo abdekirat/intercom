@@ -37,6 +37,8 @@ export interface PrintJobDispatchPayload {
   cupsPrinterName: string
   pdfBase64: string
   copies: number
+  scaleMode?: "FIT" | "NOSCALE"
+  hotFolderPath?: string | null
 }
 
 export interface PrintJobAckPayload {

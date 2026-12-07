@@ -7,6 +7,7 @@ import {
   PackageCheck,
   Printer,
   Store,
+  Tag,
   Volume2,
   VolumeX,
   X,
@@ -103,6 +104,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link to="/" className={navLinkClass("/")}>
                 <PackageCheck className="h-4 w-4" />
                 <span>Commandes</span>
+              </Link>
+              <Link to="/labels" className={navLinkClass("/labels")}>
+                <Tag className="h-4 w-4" />
+                <span>Étiquettes</span>
               </Link>
               {showAdminLinks && (
                 <Link to="/admin/stores" className={navLinkClass("/admin/stores")}>

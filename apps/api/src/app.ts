@@ -4,6 +4,7 @@ import cors from "@fastify/cors"
 import { ZodError } from "zod"
 import { config } from "./config.js"
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js"
+import { registerLabelRoutes } from "./modules/labels/label.routes.js"
 import { registerOrderRoutes } from "./modules/orders/order.routes.js"
 import { DomainError } from "./modules/orders/order.service.js"
 import { registerPrinterRoutes } from "./modules/printing/printer.routes.js"
@@ -12,6 +13,7 @@ import { registerStoreRoutes } from "./modules/stores/store.routes.js"
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.NODE_ENV !== "test",
+    bodyLimit: 15 * 1024 * 1024, // Allow HD 300 DPI label artwork uploads
   })
 
   const origins = config.CORS_ORIGIN.split(",").map((s) => s.trim())
@@ -71,6 +73,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerStoreRoutes(app)
   await registerOrderRoutes(app)
   await registerPrinterRoutes(app)
+  await registerLabelRoutes(app)
 
   return app
 }

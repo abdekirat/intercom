@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
-import { copyFile, mkdir, unlink, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, rename, unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import { promisify } from "node:util"
@@ -103,10 +103,12 @@ async function resolveWindowsSumatraExe(): Promise<string | null> {
 }
 
 /**
- * Executes a thermal 10x15 PDF print job:
+ * Executes a PDF print job:
  * - DRY_RUN mode: writes the PDF locally for testing without hardware
- * - Windows (`win32`): silent print via embedded SumatraPDF (or pdf-to-printer fallback)
- * - Linux / macOS / Raspberry Pi: silent print via CUPS (`lp`) targeting the USB Dymo 4XL
+ * - HOT FOLDER mode (`job.hotFolderPath`): writes PDF atomically (.tmp -> .pdf) into
+ *   the watched folder (e.g. Primera PTCreate Pro Hot Folder for continuous CutContour rolls)
+ * - Windows (`win32`): silent print via embedded SumatraPDF (supports FIT and NOSCALE 1:1 mm)
+ * - Linux / macOS / Raspberry Pi: silent print via CUPS (`lp`)
  */
 export async function executePrintJob(
   job: PrintJobDispatchPayload,
@@ -119,6 +121,8 @@ export async function executePrintJob(
 
   const safeDisplayId = job.orderDisplayId.replace(/[^a-zA-Z0-9_-]/g, "")
   const safeJobId = job.jobId.replace(/[^a-zA-Z0-9_-]/g, "")
+  const copies = Math.max(1, job.copies || 1)
+  const scaleMode = job.scaleMode === "NOSCALE" ? "NOSCALE" : "FIT"
 
   if (options.dryRun) {
     await mkdir(options.outputDir, { recursive: true })
@@ -130,45 +134,66 @@ export async function executePrintJob(
     return { outputPath }
   }
 
+  // Hot Folder mode (e.g. Primera LX610e continuous roll + PTCreate Pro CutContour)
+  if (job.hotFolderPath && job.hotFolderPath.trim()) {
+    const targetDir = job.hotFolderPath.trim()
+    await mkdir(targetDir, { recursive: true })
+    const writtenPaths: string[] = []
+
+    for (let i = 1; i <= copies; i++) {
+      const suffix = copies > 1 ? `-${String(i).padStart(3, "0")}` : ""
+      const baseName = `intercom-${safeDisplayId || "label"}-${safeJobId}${suffix}`
+      const tmpPath = join(targetDir, `.${baseName}.tmp`)
+      const finalPath = join(targetDir, `${baseName}.pdf`)
+      await writeFile(tmpPath, pdfBuffer)
+      await rename(tmpPath, finalPath)
+      writtenPaths.push(finalPath)
+    }
+
+    return {
+      outputPath: writtenPaths[0],
+      stdout: `Dropped ${copies} PDF file(s) into Hot Folder "${targetDir}"`,
+    }
+  }
+
   const targetPrinter = job.cupsPrinterName || options.defaultCupsPrinter
   const tempPath = join(tmpdir(), `intercom-label-${safeJobId}.pdf`)
-  const copies = Math.max(1, job.copies || 1)
 
   await writeFile(tempPath, pdfBuffer)
   try {
     if (process.platform === "win32") {
+      const sumatraScale = scaleMode === "NOSCALE" ? "noscale" : "fit"
       const sumatraExe = await resolveWindowsSumatraExe()
       if (sumatraExe) {
-        const settings = copies > 1 ? `fit,${copies}x` : "fit"
+        const settings = copies > 1 ? `${sumatraScale},${copies}x` : sumatraScale
         await execFileAsync(
           sumatraExe,
           ["-print-to", targetPrinter, "-print-settings", settings, "-silent", tempPath],
           { timeout: 25_000 }
         )
-        return { stdout: `Sent via SumatraPDF to "${targetPrinter}" (${copies} copy)` }
+        return {
+          stdout: `Sent via SumatraPDF to "${targetPrinter}" (${scaleMode}, ${copies} copy)`,
+        }
       }
 
       const pdfToPrinter = await import("pdf-to-printer")
       await pdfToPrinter.print(tempPath, {
         printer: targetPrinter,
-        scale: "fit",
+        scale: sumatraScale,
         copies,
       })
-      return { stdout: `Sent via pdf-to-printer to "${targetPrinter}" (${copies} copy)` }
+      return {
+        stdout: `Sent via pdf-to-printer to "${targetPrinter}" (${scaleMode}, ${copies} copy)`,
+      }
     }
 
-    const media = options.mediaOption || "w288h432"
-    const args = [
-      "-d",
-      targetPrinter,
-      "-n",
-      String(copies),
-      "-o",
-      `media=${media}`,
-      "-o",
-      "fit-to-page",
-      tempPath,
-    ]
+    const args = ["-d", targetPrinter, "-n", String(copies)]
+    if (scaleMode !== "NOSCALE") {
+      const media = options.mediaOption || "w288h432"
+      args.push("-o", `media=${media}`, "-o", "fit-to-page")
+    }
+    args.push(tempPath)
+
     const { stdout } = await execFileAsync("lp", args, { timeout: 20_000 })
     return { stdout: stdout.trim() }
   } finally {

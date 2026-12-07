@@ -9,12 +9,13 @@ import {
   PackageCheck,
   Store,
   Tablet,
+  Tag,
 } from "lucide-react"
 
 const WINDOWS_EXE_URL =
   "https://github.com/abdekirat/intercom/releases/download/print-agent-latest/intercom-print-agent-win-x64.exe"
 
-type TabId = "medusa" | "windows" | "rpi" | "preparer"
+type TabId = "medusa" | "windows" | "primera" | "rpi" | "preparer"
 
 function CodeBlock({ code, label }: { code: string; label?: string }) {
   const [copied, setCopied] = useState(false)
@@ -60,6 +61,7 @@ export function GuidePage() {
 
   const tabs: Array<{ id: TabId; label: string; icon: typeof Store }> = [
     { id: "windows", label: "Dymo 4XL (Windows)", icon: Monitor },
+    { id: "primera", label: "Primera LX610e (Couleur)", icon: Tag },
     { id: "rpi", label: "Dymo 4XL (Raspberry Pi / PrintNode)", icon: Cpu },
     { id: "medusa", label: "Connecter Medusa v2", icon: Store },
     { id: "preparer", label: "Guide Préparateur (Tablette)", icon: Tablet },
@@ -106,6 +108,71 @@ export function GuidePage() {
           )
         })}
       </div>
+
+      {/* TAB: PRIMERA LX610E */}
+      {tab === "primera" && (
+        <div className="space-y-5 rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-sm">
+          <div>
+            <h2 className="text-xl font-black text-slate-950">
+              Automatiser la Primera LX610e (Étiquettes Produits Couleur + Découpe)
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Intercom remplace le logiciel manuel Primera pour la variabilisation (Lot, DLUO, Poids, Produit Medusa v2) et l'impression à distance depuis n'importe quelle tablette, en supportant vos <strong>deux types de rouleaux</strong>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-2xl bg-emerald-50/70 p-4 ring-1 ring-emerald-200 space-y-2">
+              <div className="text-sm font-extrabold text-emerald-950">
+                Mode A — Rouleau prédécoupé (Direct 1:1 mm)
+              </div>
+              <p className="text-xs text-emerald-900 leading-relaxed">
+                Aucun logiciel Primera nécessaire ! Ajoutez une imprimante dans{" "}
+                <strong>Imprimantes → Pré-remplir « Primera LX610e (Prédécoupé 1:1) »</strong>{" "}
+                (échelle <code>NOSCALE</code>). Le Print Agent Windows envoie le PDF exact au millimètre près au pilote Windows de la LX610e.
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-fuchsia-50/70 p-4 ring-1 ring-fuchsia-200 space-y-2">
+              <div className="text-sm font-extrabold text-fuchsia-950">
+                Mode B — Rouleau continu + Découpe lame (CutContour)
+              </div>
+              <p className="text-xs text-fuchsia-900 leading-relaxed">
+                Ajoutez une imprimante en mode <strong>Hot Folder (PTCreate Pro)</strong> (ex:{" "}
+                <code>C:\Intercom\PrimeraHotFolder</code>). Intercom génère un PDF avec le tracé vectoriel{" "}
+                <code>CutContour</code> (ton direct Magenta) et le dépose dans le dossier surveillé par PTCreate Pro, qui imprime et découpe automatiquement.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-2">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Comment utiliser le Drive d'étiquettes par numéro ?
+            </h3>
+            <ol className="list-decimal list-inside space-y-1 text-sm text-slate-600">
+              <li>
+                Ouvrez l'onglet <strong>Étiquettes</strong> et créez un modèle avec son{" "}
+                <strong>Numéro Drive</strong> (ex: <code>101</code>) et éventuellement son{" "}
+                <strong>SKU Medusa</strong> pour l'associer automatiquement aux commandes.
+              </li>
+              <li>
+                Importez votre visuel PNG/JPG (300 DPI) ou collez un lien partagé{" "}
+                <strong>Google Drive</strong>, puis glissez vos zones variables (<code>{"{{lot}}"}</code>,{" "}
+                <code>{"{{dluo}}"}</code>, <code>{"{{poids}}"}</code>, <code>{"{{produit}}"}</code>).
+              </li>
+              <li>
+                Pour imprimer : tapez simplement le <strong>numéro (ex: 101)</strong> dans la barre de rappel rapide, choisissez la quantité (×10, ×50...) ou cliquez sur <strong>« Étiquette produit »</strong> directement dans une commande !
+              </li>
+            </ol>
+          </div>
+
+          <div className="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 text-sm text-sky-950">
+            <strong>Astuce multi-imprimantes sur le même PC Windows :</strong> placez{" "}
+            <code>intercom-print-agent-win-x64.exe</code> dans deux dossiers séparés (ex:{" "}
+            <code>C:\Intercom-Dymo\</code> et <code>C:\Intercom-Primera\</code>), chacun configuré avec son propre token <code>pa_...</code>.
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: WINDOWS DYMO 4XL */}
       {tab === "windows" && (

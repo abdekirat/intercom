@@ -1,11 +1,16 @@
 import type {
+  CreateLabelTemplateInput,
   CreatePrinterInput,
   CreateStoreInput,
+  LabelTemplateDTO,
+  MedusaProductVariantSummaryDTO,
   PickerOrderDTO,
   PrintJobSummaryDTO,
+  PrintLabelInput,
   PrinterSummaryDTO,
   StoreRole,
   StoreSummaryDTO,
+  UpdateLabelTemplateInput,
   UpdateStoreInput,
   UserSummaryDTO,
 } from "@intercom/shared"
@@ -237,6 +242,66 @@ export const api = {
     request<{ printJob: PrintJobSummaryDTO }>(`/api/print-jobs/${jobId}/retry`, {
       method: "POST",
     }),
+
+  // Medusa v2 Products (zero-price catalog lookup for product labels)
+  listMedusaProducts: (storeId: string, q?: string) => {
+    const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""
+    return request<{ products: MedusaProductVariantSummaryDTO[] }>(
+      `/api/stores/${storeId}/medusa-products${qs}`
+    )
+  },
+
+  // Product Labels Drive (Primera LX610e)
+  listLabels: (params?: { search?: string; storeId?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.search) qs.set("search", params.search)
+    if (params?.storeId) qs.set("storeId", params.storeId)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    return request<{ labels: LabelTemplateDTO[] }>(`/api/labels${suffix}`)
+  },
+  getLabelByCode: (code: string) =>
+    request<{ label: LabelTemplateDTO }>(`/api/labels/by-code/${encodeURIComponent(code.trim())}`),
+  createLabel: (input: CreateLabelTemplateInput) =>
+    request<{ label: LabelTemplateDTO }>("/api/labels", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  updateLabel: (labelId: string, input: UpdateLabelTemplateInput) =>
+    request<{ label: LabelTemplateDTO }>(`/api/labels/${labelId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  deleteLabel: (labelId: string) =>
+    request<{ ok: boolean }>(`/api/labels/${labelId}`, { method: "DELETE" }),
+  printLabel: (labelId: string, input: PrintLabelInput) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/labels/${labelId}/print`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  previewLabelPdfBlob: async (
+    labelId: string,
+    variables: Record<string, string>
+  ): Promise<Blob> => {
+    const token = getStoredToken()
+    const res = await fetch(`${API_BASE}/api/labels/${labelId}/preview.pdf`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ variables, copies: 1 }),
+    })
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string }
+      if (res.status === 401) {
+        setStoredToken(null)
+        unauthorizedHandler?.("Votre session a expiré. Veuillez vous reconnecter.")
+      }
+      throw new ApiError(res.status, body.error || `Erreur HTTP ${res.status}`)
+    }
+    return res.blob()
+  },
 }
 
 export function getLabelPdfUrl(orderId: string): string {
