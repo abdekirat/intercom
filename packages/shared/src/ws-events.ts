@@ -11,6 +11,7 @@ export interface HubToClientEvents {
   }) => void
   "order:unlocked": (payload: { orderId: string; storeId: string }) => void
   "order:shipped": (payload: { order: PickerOrderDTO }) => void
+  "order:urgent": (payload: { order: PickerOrderDTO; elapsedHours: number }) => void
   "printer:status": (payload: {
     printerId: string
     status: PrinterStatus

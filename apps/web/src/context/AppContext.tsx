@@ -13,6 +13,7 @@ import {
   initAudioUnlock,
   isOrderSoundEnabled,
   playNewOrderChime,
+  playUrgentOrderAlert,
   setOrderSoundEnabled,
 } from "../lib/sound"
 
@@ -29,9 +30,11 @@ interface AppContextValue {
   sessionNotice: string | null
   soundEnabled: boolean
   incomingOrderAlert: PickerOrderDTO | null
+  urgentOrderAlert: { order: PickerOrderDTO; elapsedHours: number } | null
   toggleSound: () => void
   testOrderSound: () => void
   dismissOrderAlert: () => void
+  dismissUrgentAlert: () => void
   clearSessionNotice: () => void
   loginWithUser: (token: string, user: UserSummaryDTO) => void
   logout: () => Promise<void>
@@ -52,6 +55,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isOrderSoundEnabled())
   const [incomingOrderAlert, setIncomingOrderAlert] = useState<PickerOrderDTO | null>(null)
+  const [urgentOrderAlert, setUrgentOrderAlert] = useState<{
+    order: PickerOrderDTO
+    elapsedHours: number
+  } | null>(null)
 
   useEffect(() => initAudioUnlock(), [])
 
@@ -164,6 +171,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setIncomingOrderAlert(order)
       }
     })
+    nextSocket.on("order:urgent", ({ order, elapsedHours }) => {
+      playUrgentOrderAlert()
+      setUrgentOrderAlert({ order, elapsedHours })
+    })
 
     setSocket(nextSocket)
     return () => {
@@ -222,6 +233,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIncomingOrderAlert(null)
   }, [])
 
+  const dismissUrgentAlert = useCallback(() => {
+    setUrgentOrderAlert(null)
+  }, [])
+
   const activePrinterId =
     user?.defaultPrinterId && printers.some((p) => p.id === user.defaultPrinterId)
       ? user.defaultPrinterId
@@ -240,9 +255,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         sessionNotice,
         soundEnabled,
         incomingOrderAlert,
+        urgentOrderAlert,
         toggleSound,
         testOrderSound,
         dismissOrderAlert,
+        dismissUrgentAlert,
         clearSessionNotice,
         loginWithUser,
         logout,

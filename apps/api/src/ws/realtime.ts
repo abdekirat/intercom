@@ -262,6 +262,12 @@ export class RealtimeHub {
     this.io?.to([`store:${order.storeId}`, "super-admin"]).emit("order:shipped", { order })
   }
 
+  emitOrderUrgent(order: PickerOrderDTO, elapsedHours: number): void {
+    this.io
+      ?.to([`store:${order.storeId}`, "super-admin"])
+      .emit("order:urgent", { order, elapsedHours })
+  }
+
   emitOrderLocked(
     storeId: string,
     orderId: string,

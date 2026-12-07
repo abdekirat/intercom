@@ -53,6 +53,7 @@ function serializeStore(
     shippingProvider: "COLISSIMO_DIRECT" | "MOCK"
     colissimoProductCode: string
     senderAddressJson: unknown
+    alertEmail: string | null
     syncIntervalSec: number
     lastSyncedAt: Date | null
     medusaApiKeyEncrypted: string
@@ -95,6 +96,7 @@ function serializeStore(
     shippingProvider: store.shippingProvider,
     colissimoProductCode: store.colissimoProductCode,
     senderAddress: SenderAddressSchema.parse(store.senderAddressJson),
+    alertEmail: store.alertEmail,
     syncIntervalSec: store.syncIntervalSec,
     lastSyncedAt: store.lastSyncedAt?.toISOString() ?? null,
     myRole,
@@ -230,6 +232,7 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
           : null,
         colissimoProductCode: body.colissimoProductCode,
         senderAddressJson: body.senderAddress as unknown as Prisma.InputJsonValue,
+        alertEmail: body.alertEmail?.trim() || null,
         syncIntervalSec: body.syncIntervalSec,
       },
       include: {
@@ -327,6 +330,9 @@ export async function registerStoreRoutes(app: FastifyInstance): Promise<void> {
       if (body.colissimoProductCode !== undefined) data.colissimoProductCode = body.colissimoProductCode
       if (body.senderAddress !== undefined) {
         data.senderAddressJson = body.senderAddress as unknown as Prisma.InputJsonValue
+      }
+      if (body.alertEmail !== undefined) {
+        data.alertEmail = body.alertEmail.trim() || null
       }
       if (body.medusaAuthType === "EMAIL_PASSWORD") {
         if (body.medusaAdminEmail && body.medusaAdminPassword) {

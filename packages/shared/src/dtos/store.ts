@@ -43,6 +43,7 @@ export const StoreSummarySchema = z.object({
   shippingProvider: ShippingProviderTypeSchema,
   colissimoProductCode: z.string(),
   senderAddress: SenderAddressSchema,
+  alertEmail: z.string().nullable().optional(),
   syncIntervalSec: z.number().int().positive(),
   lastSyncedAt: z.string().nullable(),
   myRole: StoreRoleSchema.nullable(),
@@ -73,6 +74,7 @@ export const CreateStoreSchema = z.object({
   colissimoPassword: z.string().optional(),
   colissimoProductCode: z.string().default("DOM"),
   senderAddress: SenderAddressSchema,
+  alertEmail: z.string().email().optional().or(z.literal("")),
   syncIntervalSec: z.number().int().min(10).max(3600).default(15),
 })
 export type CreateStoreInput = z.infer<typeof CreateStoreSchema>

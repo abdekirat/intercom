@@ -46,6 +46,7 @@ const EMPTY_FORM = {
   countryCode: "FR",
   phoneNumber: "",
   email: "",
+  alertEmail: "",
   syncIntervalSec: 15,
   autoSync: true,
 }
@@ -131,6 +132,7 @@ export function AdminStoresPage() {
       countryCode: store.senderAddress.countryCode,
       phoneNumber: store.senderAddress.phoneNumber ?? "",
       email: store.senderAddress.email ?? "",
+      alertEmail: store.alertEmail ?? "",
       syncIntervalSec: store.syncIntervalSec,
       autoSync: true,
     })
@@ -304,6 +306,7 @@ export function AdminStoresPage() {
           ...(form.colissimoPassword ? { colissimoPassword: form.colissimoPassword } : {}),
           colissimoProductCode: form.colissimoProductCode,
           senderAddress,
+          alertEmail: form.alertEmail.trim(),
           syncIntervalSec: form.syncIntervalSec,
         })
         await refreshStores()
@@ -330,6 +333,7 @@ export function AdminStoresPage() {
           colissimoPassword: form.colissimoPassword || undefined,
           colissimoProductCode: form.colissimoProductCode,
           senderAddress,
+          alertEmail: form.alertEmail.trim() || undefined,
           syncIntervalSec: form.syncIntervalSec,
           autoSync: form.autoSync,
         })
@@ -903,12 +907,22 @@ export function AdminStoresPage() {
               />
             </label>
             <label className="space-y-1 text-sm font-semibold">
-              <span>Email expéditeur</span>
+              <span>Email expéditeur (étiquette)</span>
               <input
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 placeholder="logistique@maboutique.fr"
+                className="w-full h-11 rounded-xl border border-slate-300 px-3"
+              />
+            </label>
+            <label className="space-y-1 text-sm font-semibold md:col-span-3">
+              <span>Email d'alerte urgence (&gt; 4h sans expédition)</span>
+              <input
+                type="email"
+                value={form.alertEmail}
+                onChange={(e) => setForm({ ...form, alertEmail: e.target.value })}
+                placeholder="responsable@maboutique.fr (laisser vide = variable URGENT_ALERT_EMAIL / Admins)"
                 className="w-full h-11 rounded-xl border border-slate-300 px-3"
               />
             </label>

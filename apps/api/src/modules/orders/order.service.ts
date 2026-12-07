@@ -64,6 +64,11 @@ export function serializePickerOrder(order: OrderWithRelations): PickerOrderDTO 
         }
       : null
 
+  const isUrgent =
+    order.status !== "SHIPPED" &&
+    order.status !== "CANCELED" &&
+    Date.now() - order.medusaCreatedAt.getTime() >= config.URGENT_ORDER_HOURS * 60 * 60 * 1000
+
   return PickerOrderSchema.parse({
     id: order.id,
     storeId: order.storeId,
@@ -84,6 +89,8 @@ export function serializePickerOrder(order: OrderWithRelations): PickerOrderDTO 
     trackingUrl: order.trackingUrl,
     hasLabelPdf: Boolean(order.labelPdfBase64),
     shippedAt: order.shippedAt?.toISOString() ?? null,
+    isUrgent,
+    urgentAlertSentAt: order.urgentAlertSentAt?.toISOString() ?? null,
     medusaCreatedAt: order.medusaCreatedAt.toISOString(),
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),

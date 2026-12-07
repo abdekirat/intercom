@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
+  AlertTriangle,
   BellRing,
   BookOpen,
   LogOut,
@@ -31,9 +32,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
     wsConnected,
     soundEnabled,
     incomingOrderAlert,
+    urgentOrderAlert,
     toggleSound,
     testOrderSound,
     dismissOrderAlert,
+    dismissUrgentAlert,
     logout,
   } = useApp()
   const location = useLocation()
@@ -201,6 +204,49 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      {urgentOrderAlert && (
+        <div className="animate-slide-down bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-lg">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
+                <AlertTriangle className="h-5 w-5 animate-pulse text-white" />
+              </div>
+              <div className="text-sm sm:text-base font-bold">
+                URGENT (&gt; 4h) — Commande{" "}
+                <span className="font-black">#{urgentOrderAlert.order.displayId}</span>
+                <span className="mx-1.5 opacity-60">·</span>
+                <span>{urgentOrderAlert.order.storeName}</span>
+                <span className="mx-1.5 opacity-60">·</span>
+                <span className="text-rose-100">
+                  en attente depuis {Math.round(urgentOrderAlert.elapsedHours * 10) / 10} h
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const id = urgentOrderAlert.order.id
+                  dismissUrgentAlert()
+                  navigate(`/orders/${id}`)
+                }}
+                className="rounded-xl bg-white px-4 py-2 text-xs sm:text-sm font-extrabold text-rose-950 shadow-sm hover:bg-rose-50 cursor-pointer transition"
+              >
+                Traiter en urgence →
+              </button>
+              <button
+                type="button"
+                onClick={dismissUrgentAlert}
+                aria-label="Fermer l'alerte d'urgence"
+                className="rounded-xl p-2 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {incomingOrderAlert && (
         <div className="animate-slide-down bg-gradient-to-r from-sky-600 to-blue-600 text-white shadow-lg">

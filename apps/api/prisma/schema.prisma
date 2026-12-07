@@ -85,6 +85,7 @@ model Store {
   colissimoPasswordEncrypted       String?
   colissimoProductCode             String           @default("DOM")
   senderAddressJson                Json
+  alertEmail                       String?
 
   createdAt                        DateTime         @default(now())
   updatedAt                        DateTime         @updatedAt
@@ -127,6 +128,7 @@ model Order {
   trackingUrl          String?
   labelPdfBase64       String?     @db.Text
   shippedAt            DateTime?
+  urgentAlertSentAt    DateTime?
   medusaCreatedAt      DateTime
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
