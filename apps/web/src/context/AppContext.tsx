@@ -8,7 +8,7 @@ import type {
   StoreSummaryDTO,
   UserSummaryDTO,
 } from "@intercom/shared"
-import { api, getStoredToken, setStoredToken } from "../lib/api"
+import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from "../lib/api"
 import {
   initAudioUnlock,
   isOrderSoundEnabled,
@@ -26,11 +26,13 @@ interface AppContextValue {
   activePrinterId: string | null
   wsConnected: boolean
   socket: AppSocket | null
+  sessionNotice: string | null
   soundEnabled: boolean
   incomingOrderAlert: PickerOrderDTO | null
   toggleSound: () => void
   testOrderSound: () => void
   dismissOrderAlert: () => void
+  clearSessionNotice: () => void
   loginWithUser: (token: string, user: UserSummaryDTO) => void
   logout: () => Promise<void>
   refreshStores: () => Promise<void>
@@ -47,10 +49,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [printers, setPrinters] = useState<PrinterSummaryDTO[]>([])
   const [socket, setSocket] = useState<AppSocket | null>(null)
   const [wsConnected, setWsConnected] = useState(false)
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isOrderSoundEnabled())
   const [incomingOrderAlert, setIncomingOrderAlert] = useState<PickerOrderDTO | null>(null)
 
   useEffect(() => initAudioUnlock(), [])
+
+  // Global 401 handler: immediately clears session and routes back to LoginPage with notice
+  useEffect(() => {
+    setUnauthorizedHandler((reason) => {
+      setUser((prev) => {
+        if (prev) {
+          setSessionNotice(reason)
+        }
+        return null
+      })
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   const refreshStores = useCallback(async () => {
     const res = await api.listStores()
@@ -62,16 +78,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPrinters(res.printers)
   }, [])
 
-  // Restore existing session on load
+  // Restore existing session on load (and slide token expiration forward)
   useEffect(() => {
     let active = true
     api
       .me()
       .then((res) => {
-        if (active) setUser(res.user)
+        if (active) {
+          if (res.token) setStoredToken(res.token)
+          setUser(res.user)
+        }
       })
       .catch(() => {
-        if (active) setUser(null)
+        if (active) {
+          setStoredToken(null)
+          setUser(null)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -80,6 +102,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       active = false
     }
   }, [])
+
+  // Periodic sliding session refresh every 6 hours while tablet stays open
+  useEffect(() => {
+    if (!user) return
+    const timer = window.setInterval(() => {
+      api
+        .me()
+        .then((res) => {
+          if (res.token) setStoredToken(res.token)
+        })
+        .catch(() => {
+          // 401 is handled automatically by global unauthorizedHandler
+        })
+    }, 6 * 60 * 60 * 1000)
+    return () => window.clearInterval(timer)
+  }, [user?.id])
 
   // Load stores, printers, and open real-time Socket.IO connection once authenticated
   useEffect(() => {
@@ -107,6 +145,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     nextSocket.on("connect", () => setWsConnected(true))
     nextSocket.on("disconnect", () => setWsConnected(false))
+    nextSocket.on("connect_error", (err) => {
+      setWsConnected(false)
+      if (/unauthorized|expired|jwt/i.test(err.message)) {
+        setStoredToken(null)
+        setSessionNotice("Votre session a expiré. Veuillez vous reconnecter.")
+        setUser(null)
+      }
+    })
     nextSocket.on("printer:status", ({ printerId, status, lastSeenAt }) => {
       setPrinters((prev) =>
         prev.map((p) => (p.id === printerId ? { ...p, status, lastSeenAt } : p))
@@ -137,12 +183,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const loginWithUser = useCallback((token: string, nextUser: UserSummaryDTO) => {
     setStoredToken(token)
+    setSessionNotice(null)
     setUser(nextUser)
+  }, [])
+
+  const clearSessionNotice = useCallback(() => {
+    setSessionNotice(null)
   }, [])
 
   const logout = useCallback(async () => {
     await api.logout().catch(() => {})
     setStoredToken(null)
+    setSessionNotice(null)
     setUser(null)
   }, [])
 
@@ -185,11 +237,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         activePrinterId,
         wsConnected,
         socket,
+        sessionNotice,
         soundEnabled,
         incomingOrderAlert,
         toggleSound,
         testOrderSound,
         dismissOrderAlert,
+        clearSessionNotice,
         loginWithUser,
         logout,
         refreshStores,

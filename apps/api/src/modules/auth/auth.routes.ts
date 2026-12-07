@@ -97,7 +97,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       sameSite: "lax",
       secure: config.HUB_PUBLIC_URL.startsWith("https://"),
       path: "/",
-      maxAge: 60 * 60 * 24,
+      maxAge: 60 * 60 * 24 * 7,
     })
 
     return { token, user: serializeUser(user) }
@@ -130,7 +130,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       sameSite: "lax",
       secure: config.HUB_PUBLIC_URL.startsWith("https://"),
       path: "/",
-      maxAge: 60 * 60 * 24,
+      maxAge: 60 * 60 * 24 * 7,
     })
 
     return { token, user: serializeUser(user) }
@@ -141,7 +141,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true }
   })
 
-  app.get("/api/auth/me", { preHandler: [requireAuth] }, async (request) => {
+  app.get("/api/auth/me", { preHandler: [requireAuth] }, async (request, reply) => {
     const user = await prisma.user.findUniqueOrThrow({
       where: { id: request.authUser!.id },
       include: {
@@ -150,7 +150,23 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         },
       },
     })
-    return { user: serializeUser(user) }
+
+    // Sliding session renewal: issue a fresh 7-day token whenever the client checks /me
+    const token = await signAccessToken({
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      globalRole: user.globalRole,
+    })
+    reply.setCookie("intercom_token", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: config.HUB_PUBLIC_URL.startsWith("https://"),
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    })
+
+    return { token, user: serializeUser(user) }
   })
 
   app.patch("/api/auth/me/printer", { preHandler: [requireAuth] }, async (request) => {

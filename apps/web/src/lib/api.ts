@@ -13,6 +13,13 @@ import type {
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || ""
 const TOKEN_KEY = "intercom_access_token"
 
+type UnauthorizedHandler = (reason: string) => void
+let unauthorizedHandler: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -55,7 +62,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       error?: string
       details?: Record<string, unknown>
     }
-    throw new ApiError(res.status, body.error || `Erreur HTTP ${res.status}`, body.details)
+    const message = body.error || `Erreur HTTP ${res.status}`
+    // Automatically expire local session & redirect to Login on any 401 outside login endpoints
+    const isAuthAttempt =
+      path.startsWith("/api/auth/login") ||
+      path.startsWith("/api/auth/pin-login") ||
+      path.startsWith("/api/auth/pin-users")
+    if (res.status === 401 && !isAuthAttempt) {
+      setStoredToken(null)
+      unauthorizedHandler?.("Votre session a expiré. Veuillez vous reconnecter.")
+    }
+    throw new ApiError(res.status, message, body.details)
   }
 
   return (await res.json()) as T
@@ -75,7 +92,7 @@ export const api = {
       body: JSON.stringify({ userId, pin }),
     }),
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
-  me: () => request<{ user: UserSummaryDTO }>("/api/auth/me"),
+  me: () => request<{ token?: string; user: UserSummaryDTO }>("/api/auth/me"),
   setMyPrinter: (printerId: string | null) =>
     request<{ user: UserSummaryDTO }>("/api/auth/me/printer", {
       method: "PATCH",

@@ -20,7 +20,7 @@ export async function signAccessToken(payload: AuthTokenPayload): Promise<string
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
-    .setExpirationTime("24h")
+    .setExpirationTime("7d")
     .sign(secretKey)
 }
 
