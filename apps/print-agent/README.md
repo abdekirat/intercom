@@ -1,23 +1,27 @@
-# Intercom Print Agent (Dymo LabelWriter 4XL)
+# Intercom Print Agent (Dymo 4XL & Primera LX610e)
 
-Pont d'impression léger à installer sur un **PC Windows**, un **Mac**, ou un **Raspberry Pi / Linux** connecté en USB à la **Dymo LabelWriter 4XL**.
+Pont d'impression léger à installer sur un **PC Windows**, un **Mac**, ou un **Raspberry Pi / Linux** connecté en USB à vos imprimantes (**Dymo LabelWriter 4XL** et **Primera LX610e**).
 
 ## Comment ça fonctionne ?
-- La Dymo 4XL n'a pas de connexion Internet.
 - Le PC (ou Raspberry Pi) exécute ce Print Agent qui ouvre une **connexion WebSocket sortante** (`ws://` / `wss://`) vers votre Hub Intercom (aucune ouverture de port sur la box).
-- Dès qu'un préparateur clique sur **« Valider et imprimer l'étiquette »** sur sa tablette (Wi-Fi, 4G ou PC), le Hub pousse le PDF 10×15 Colissimo au Print Agent, qui déclenche immédiatement l'impression silencieuse :
-  - **Windows** : impression silencieuse directe vers le spooler Windows (`pdf-to-printer` / SumatraPDF embarqué, zéro popup).
-  - **Linux / macOS / Raspberry Pi** : impression silencieuse via CUPS (`lp -d DYMO_LabelWriter_4XL -o media=w288h432 -o fit-to-page`).
+- Dès qu'un opérateur imprime depuis une tablette (Wi-Fi, 4G ou PC), le Hub pousse le PDF au Print Agent selon le mode configuré sur l'imprimante :
+  - **Dymo 4XL (`FIT`, 10×15 Colissimo)** : impression silencieuse via SumatraPDF embarqué (`-print-settings fit`) sur Windows ou CUPS (`lp -o media=w288h432 -o fit-to-page`) sur Linux/macOS.
+  - **Primera LX610e Prédécoupé (`NOSCALE`, 1:1 mm)** : impression silencieuse à l'échelle exacte 1:1 (`-print-settings noscale`) sans redimensionnement ni logiciel Primera.
+  - **Primera LX610e Continu (`AGENT_HOTFOLDER`, découpe `CutContour`)** : dépôt atomique (`.tmp → .pdf`) de chaque copie dans le dossier surveillé par **PTCreate Pro**.
 
-## Lancer sur Windows (Dymo 4XL branchée en USB)
+## Utilisation rapide sur Windows (`.exe` autonome sans Node.js)
 
-1. Installez le pilote officiel **DYMO Connect / LabelWriter 4XL** sur Windows et vérifiez dans *Paramètres Windows → Imprimantes* le nom exact (ex. `DYMO LabelWriter 4XL`) et le format par défaut **1744907 4 in x 6 in** (104 × 159 mm).
-2. Dans Intercom → onglet **Imprimantes** → **Ajouter une imprimante** → `Agent Maison`, créez votre poste (ex. `Dymo 4XL Windows`) et copiez le `PRINT_AGENT_TOKEN`.
-3. Dans PowerShell sur le PC Windows (après `pnpm install && pnpm build`) :
-   ```powershell
-   .\apps\print-agent\scripts\start-windows.ps1 -HubUrl "http://localhost:4000" -Token "pa_VOTRE_TOKEN" -PrinterName "DYMO LabelWriter 4XL"
-   ```
-   *(Pour lister les noms exacts des imprimantes Windows : `node apps/print-agent/dist/index.js --list-printers`)*
+1. Téléchargez le binaire Windows depuis **Imprimantes → Agent Windows (.exe)** dans Intercom (ou via les GitHub Releases `print-agent-latest`).
+2. Double-cliquez sur `intercom-print-agent-win-x64.exe` et suivez l'assistant interactif (URL du Hub, Token `pa_...`, choix de l'imprimante détectée).
+3. La configuration est mémorisée dans `intercom-agent.json` à côté de l'exécutable (relancez avec `--configure` pour modifier ou `--list-printers` pour lister les imprimantes Windows).
 
-## Déploiement sur Raspberry Pi + Dymo 4XL
+> **Plusieurs imprimantes sur le même PC Windows (ex. Dymo 4XL + Primera LX610e)** : placez simplement une copie de `intercom-print-agent-win-x64.exe` dans deux dossiers distincts (`C:\Intercom-Dymo\` et `C:\Intercom-Primera\`), chacun lié à son propre token `pa_...`.
+
+## Lancer depuis les sources (PowerShell)
+
+```powershell
+.\apps\print-agent\scripts\start-windows.ps1 -HubUrl "http://141.94.246.150:8088" -Token "pa_VOTRE_TOKEN" -PrinterName "Primera LX610e"
+```
+
+## Déploiement sur Raspberry Pi + CUPS
 Voir `scripts/install-rpi.sh` pour l'installation automatique de `cups`, `printer-driver-dymo` et du service `systemd`.

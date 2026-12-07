@@ -1,17 +1,18 @@
-# Intercom — WMS Multi-Medusa v2 & Impression Silencieuse Dymo 4XL
+# Intercom — WMS Multi-Medusa v2, Dymo 4XL & Primera LX610e
 
-**Intercom** est un Hub central de préparation de commandes (**WMS léger**) conçu pour :
+**Intercom** est un Hub central de préparation de commandes (**WMS léger**) et d'**étiquetage produit automatisé** conçu pour :
 - Connecter **plusieurs backends Medusa v2** en mode **Projet** avec des rôles par boutique (`Admin Boutique`, `Responsable Logistique`, `Préparateur`).
-- Recevoir les commandes **en temps réel** (webhooks HMAC-SHA256 + synchronisation de secours toutes les 90 s) et les diffuser sur les tablettes en **Socket.IO**.
+- Recevoir les commandes **en temps réel** (webhooks HMAC-SHA256 + synchronisation de secours toutes les 90 s), les afficher en file verticale avec **carillon sonore** et **alertes d'urgence > 4 h** (bandeau rouge, sonnerie et email SMTP).
 - **Masquer strictement tous les tarifs** côté serveur (DTOs Zod stricts : aucun prix ne quitte jamais le Hub).
 - Éviter les doublons grâce au **verrouillage automatique** à l'ouverture d'une commande (avec libération forcée pour les Responsables).
 - Exiger une **checklist de picking validée à 100 %** (tactile + alertes quantités `> 1` + support **douchette code-barres Bluetooth HID**).
-- Générer les étiquettes **Colissimo 10×15 cm** (API directe La Poste par boutique ou mode Test PDF 10×15) et les **imprimer silencieusement sur Dymo LabelWriter 4XL** depuis n'importe quel appareil via le **Print Agent** (Windows / Raspberry Pi + CUPS, 0 €/mois) ou **PrintNode**.
+- Générer les étiquettes **Colissimo 10×15 cm** (API directe La Poste par boutique ou mode Test PDF 10×15) et les **imprimer silencieusement sur Dymo LabelWriter 4XL** depuis n'importe quel appareil via le **Print Agent** (Windows `.exe` autonome / Raspberry Pi + CUPS, 0 €/mois) ou **PrintNode**.
+- Automatiser vos **étiquettes produits couleur sur Primera LX610e** : **Drive d'étiquettes par numéro** (`#101`, `SKU`), visuels PNG/JPG ou **Google Drive**, champs variables libres (`Lot`, `DLUO`, `Poids`, `Taux`, `Origine`), import auto **Medusa v2**, impression **1:1 mm** (rouleaux prédécoupés) **et** tracé vectoriel **`CutContour`** via **Hot Folder PTCreate Pro** (rouleaux continus avec découpe lame).
 - Remonter automatiquement le **Fulfillment / Shipment + numéro de suivi** dans Medusa v2.
 
 ## Documentation Complète
 
-- **Guide complet pas-à-pas** (Coolify Dev IP / Prod HTTPS, Medusa v2, Colissimo, Dymo 4XL Windows / Raspberry Pi / PrintNode, Rôles & Tablettes) : **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**
+- **Guide complet pas-à-pas** (Coolify Dev IP / Prod HTTPS, Medusa v2, Colissimo, Dymo 4XL, **Primera LX610e**, Alertes > 4 h SMTP, Rôles & Tablettes) : **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**
 - **Guide interactif intégré** : accessible directement dans l'interface web d'Intercom via l'onglet **Guide** (`/guide`), avec toutes les commandes pré-remplies avec l'URL de votre serveur.
 
 ## Structure du Monorepo

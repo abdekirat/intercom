@@ -114,11 +114,31 @@ export function GuidePage() {
         <div className="space-y-5 rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-sm">
           <div>
             <h2 className="text-xl font-black text-slate-950">
-              Automatiser la Primera LX610e (Étiquettes Produits Couleur + Découpe)
+              Lier & automatiser la Primera LX610e (Étiquettes Produits Couleur + Découpe)
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               Intercom remplace le logiciel manuel Primera pour la variabilisation (Lot, DLUO, Poids, Produit Medusa v2) et l'impression à distance depuis n'importe quelle tablette, en supportant vos <strong>deux types de rouleaux</strong>.
             </p>
+          </div>
+
+          <div className="rounded-2xl bg-indigo-50 p-5 ring-2 ring-indigo-200 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <div className="text-sm font-black text-indigo-950">
+                Télécharger l'Agent d'impression Windows (compatible Dymo 4XL + Primera LX610e)
+              </div>
+              <p className="text-xs text-indigo-900">
+                Supporte l'impression directe <strong>1:1 mm (NOSCALE)</strong> pour rouleaux prédécoupés et le <strong>Hot Folder</strong> pour la découpe lame <code>CutContour</code> via PTCreate Pro.
+              </p>
+            </div>
+            <a
+              href={WINDOWS_EXE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-indigo-700 transition"
+            >
+              <Download className="h-4 w-4" />
+              Télécharger Agent Windows (.exe)
+            </a>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -127,9 +147,8 @@ export function GuidePage() {
                 Mode A — Rouleau prédécoupé (Direct 1:1 mm)
               </div>
               <p className="text-xs text-emerald-900 leading-relaxed">
-                Aucun logiciel Primera nécessaire ! Ajoutez une imprimante dans{" "}
-                <strong>Imprimantes → Pré-remplir « Primera LX610e (Prédécoupé 1:1) »</strong>{" "}
-                (échelle <code>NOSCALE</code>). Le Print Agent Windows envoie le PDF exact au millimètre près au pilote Windows de la LX610e.
+                Aucun logiciel Primera nécessaire ! Dans <strong>Imprimantes → + Ajouter une imprimante</strong>, cliquez sur le bouton{" "}
+                <strong>« Primera LX610e (Prédécoupé 1:1) »</strong> (échelle <code>NOSCALE</code>). Le Print Agent envoie le PDF exact au millimètre près au pilote Windows de la LX610e.
               </p>
             </div>
 
@@ -138,38 +157,41 @@ export function GuidePage() {
                 Mode B — Rouleau continu + Découpe lame (CutContour)
               </div>
               <p className="text-xs text-fuchsia-900 leading-relaxed">
-                Ajoutez une imprimante en mode <strong>Hot Folder (PTCreate Pro)</strong> (ex:{" "}
-                <code>C:\Intercom\PrimeraHotFolder</code>). Intercom génère un PDF avec le tracé vectoriel{" "}
-                <code>CutContour</code> (ton direct Magenta) et le dépose dans le dossier surveillé par PTCreate Pro, qui imprime et découpe automatiquement.
+                Dans <strong>Imprimantes → + Ajouter une imprimante</strong>, cliquez sur{" "}
+                <strong>« Primera LX610e (Hot Folder CutContour) »</strong> et indiquez le dossier surveillé (ex :{" "}
+                <code>C:\Intercom\PrimeraHotFolder</code>). Dans <strong>PTCreate Pro</strong>, activez le <em>Hot Folder</em> sur ce même dossier avec découpe sur le ton direct <code>CutContour</code>.
               </p>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-2">
+          <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-2.5">
             <h3 className="text-sm font-extrabold text-slate-900">
-              Comment utiliser le Drive d'étiquettes par numéro ?
+              Procédure pas-à-pas pour lier la Primera LX610e en labo
             </h3>
-            <ol className="list-decimal list-inside space-y-1 text-sm text-slate-600">
+            <ol className="list-decimal list-inside space-y-1.5 text-sm text-slate-600">
               <li>
-                Ouvrez l'onglet <strong>Étiquettes</strong> et créez un modèle avec son{" "}
-                <strong>Numéro Drive</strong> (ex: <code>101</code>) et éventuellement son{" "}
-                <strong>SKU Medusa</strong> pour l'associer automatiquement aux commandes.
+                <strong>Créer l'imprimante dans Intercom :</strong> allez dans{" "}
+                <strong>Imprimantes → + Ajouter une imprimante</strong>, choisissez le pré-remplissage Primera (Mode A ou Mode B), enregistrez puis <strong>copiez le token <code>pa_...</code></strong>.
               </li>
               <li>
-                Importez votre visuel PNG/JPG (300 DPI) ou collez un lien partagé{" "}
-                <strong>Google Drive</strong>, puis glissez vos zones variables (<code>{"{{lot}}"}</code>,{" "}
-                <code>{"{{dluo}}"}</code>, <code>{"{{poids}}"}</code>, <code>{"{{produit}}"}</code>).
+                <strong>Lancer l'Agent sur le PC Windows relié en USB :</strong> placez{" "}
+                <code>intercom-print-agent-win-x64.exe</code> dans un dossier dédié (ex :{" "}
+                <code>C:\Intercom-Primera\</code> si vous avez déjà la Dymo sur le même PC), double-cliquez dessus et indiquez l'URL{" "}
+                <code>{hubUrl}</code>, le token <code>pa_...</code> et le numéro de votre <strong>Primera LX610e</strong>.
               </li>
               <li>
-                Pour imprimer : tapez simplement le <strong>numéro (ex: 101)</strong> dans la barre de rappel rapide, choisissez la quantité (×10, ×50...) ou cliquez sur <strong>« Étiquette produit »</strong> directement dans une commande !
+                <strong>Vérifier le voyant vert :</strong> dès que la fenêtre affiche{" "}
+                <code>Connected to Intercom Hub</code>, la Primera passe <strong>En ligne (vert)</strong> dans Intercom.
+              </li>
+              <li>
+                <strong>Créer & imprimer par numéro Drive :</strong> ouvrez l'onglet{" "}
+                <strong>Étiquettes → + Nouveau</strong>, saisissez un <strong>Numéro Drive</strong> (ex : <code>101</code>) et les dimensions exactes en mm, importez votre PNG/JPG (ou lien <strong>Google Drive</strong>), glissez vos zones variables (<code>{"{{lot}}"}</code>, <code>{"{{dluo}}"}</code>, <code>{"{{poids}}"}</code>, <code>{"{{produit}}"}</code>) puis cliquez <strong>Imprimer</strong> (ou utilisez le bouton <strong>« Étiquette produit »</strong> dans une commande).
               </li>
             </ol>
           </div>
 
           <div className="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 text-sm text-sky-950">
-            <strong>Astuce multi-imprimantes sur le même PC Windows :</strong> placez{" "}
-            <code>intercom-print-agent-win-x64.exe</code> dans deux dossiers séparés (ex:{" "}
-            <code>C:\Intercom-Dymo\</code> et <code>C:\Intercom-Primera\</code>), chacun configuré avec son propre token <code>pa_...</code>.
+            <strong>Multi-imprimantes sur un seul PC Windows :</strong> vous pouvez faire tourner la Dymo 4XL et la Primera LX610e en même temps sur le même PC en mettant l'<code>.exe</code> dans deux dossiers séparés (<code>C:\Intercom-Dymo\</code> et <code>C:\Intercom-Primera\</code>), chacun ayant son propre fichier <code>intercom-agent.json</code>.
           </div>
         </div>
       )}

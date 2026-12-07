@@ -1,6 +1,6 @@
 # Guide Complet de Configuration — Intercom WMS
 
-Ce document regroupe toute la procédure pour déployer **Intercom**, connecter vos backends **Medusa v2**, configurer vos **utilisateurs et rôles par boutique**, générer vos étiquettes **Colissimo 10×15** et imprimer silencieusement sur **Dymo LabelWriter 4XL** (Windows, Raspberry Pi ou PrintNode).
+Ce document regroupe toute la procédure pour déployer **Intercom**, connecter vos backends **Medusa v2**, configurer vos **utilisateurs et rôles par boutique**, générer vos étiquettes **Colissimo 10×15**, imprimer silencieusement sur **Dymo LabelWriter 4XL** et automatiser vos étiquettes produits couleur sur **Primera LX610e** (prédécoupé 1:1 mm et continu avec découpe lame `CutContour`).
 
 > **Astuce :** toute cette documentation est également accessible directement dans l'interface web d'Intercom (onglet **Guide** en haut), avec toutes les commandes pré-remplies avec l'URL réelle de votre serveur.
 
@@ -26,6 +26,9 @@ Fichier : `docker-compose.coolify.dev.yml`
 | `SEED_DEMO` | `true` pour créer 2 boutiques d'exemple | `false` |
 | `JWT_SECRET` | Clé secrète JWT (à changer en prod) | générée / par défaut |
 | `ENCRYPTION_KEY` | Clé AES-256-GCM 64 hex chars (à sauvegarder !) | générée / par défaut |
+| `URGENT_ORDER_HOURS` | Seuil (en heures) avant alerte commande urgente | `4` |
+| `URGENT_ALERT_EMAILS` | Destinataires des alertes email (séparés par `,`) | *(vide = emails admins)* |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Serveur SMTP pour l'envoi d'alertes > 4 h (sans tarifs) | *(désactivé si vide)* |
 
 Accès : `http://<APP_DOMAIN>:<WEB_PORT>` (ex. `http://141.94.246.150:8088`).
 
@@ -109,7 +112,49 @@ Le script installe `cups` + `printer-driver-dymo`, détecte la Dymo USB, règle 
 
 ---
 
-## 5. Utilisateurs, Rôles & Utilisation Préparateur
+## 5. Configurer l'imprimante Primera LX610e (Étiquettes Produits Couleur + Découpe)
+
+Intercom remplace le logiciel manuel Primera pour variabiliser vos textes (`Lot`, `DLUO`, `Poids`, `Taux`, `Origine`, données **Medusa v2**) et imprimer à distance depuis vos tablettes, en supportant vos **deux types de rouleaux**.
+
+### Étape 1 — Créer l'imprimante dans Intercom
+Dans Intercom → **Imprimantes → + Ajouter une imprimante**, utilisez l'un des pré-remplissages dédiés :
+
+- **Mode A — Rouleau prédécoupé (Direct 1:1 mm, sans logiciel Primera)** :
+  1. Cliquez sur **`Primera LX610e (Prédécoupé 1:1)`** (`driver: AGENT_CUPS`, `role: PRODUCT_LABEL`, `scaleMode: NOSCALE`).
+  2. Le Print Agent imprime le PDF aux dimensions millimétriques exactes (`noscale`) directement sur le pilote Windows de la LX610e.
+- **Mode B — Rouleau continu + découpe lame (`CutContour` via PTCreate Pro)** :
+  1. Cliquez sur **`Primera LX610e (Hot Folder CutContour)`** (`driver: AGENT_HOTFOLDER`, `role: PRODUCT_LABEL`, `scaleMode: NOSCALE`).
+  2. Indiquez le chemin du dossier surveillé sur le PC Windows (ex. `C:\Intercom\PrimeraHotFolder`).
+  3. Intercom génère un PDF vectoriel contenant le ton direct **`CutContour`** (Rectangle, Coins arrondis ou Ronde) et le dépose atomiquement (`.tmp → .pdf`) dans ce dossier.
+
+Enregistrez l'imprimante puis copiez son **token `pa_...`**. *(Vous pouvez créer les deux profils si vous alternez entre rouleau prédécoupé et continu.)*
+
+### Étape 2 — Lier le PC Windows relié en USB à la Primera LX610e
+1. Vérifiez que le pilote officiel **Primera LX610e** est installé sur le PC Windows.
+2. Téléchargez la dernière version de l'exécutable autonome depuis **Imprimantes → Agent Windows (.exe)** :
+   `https://github.com/abdekirat/intercom/releases/download/print-agent-latest/intercom-print-agent-win-x64.exe`
+3. **Important si la Dymo 4XL et la Primera LX610e sont sur le même PC** : placez le `.exe` dans un **dossier séparé** (ex. `C:\Intercom-Primera\intercom-print-agent-win-x64.exe`), afin qu'il possède son propre fichier `intercom-agent.json`.
+4. Double-cliquez dessus et renseignez :
+   - **URL du serveur** (ex. `http://141.94.246.150:8088`),
+   - **Token Print Agent (`pa_...`)** de la Primera,
+   - **Imprimante** : choisissez votre **Primera LX610e** dans la liste détectée.
+5. La pastille passe **En ligne (vert)** dans Intercom.
+
+### Étape 3 — *(Uniquement en Mode B / Rouleau continu)* Activer le Hot Folder dans PTCreate Pro
+1. Ouvrez **PTCreate Pro** sur le PC Windows.
+2. Activez la surveillance de dossier (**Hot Folder / Watched Folder**) en pointant exactement vers le dossier configuré à l'étape 1 (ex. `C:\Intercom\PrimeraHotFolder`), avec découpe sur le ton direct **`CutContour`**.
+
+### Étape 4 — Utiliser le Drive d'étiquettes par numéro & l'impression
+1. Ouvrez l'onglet **Étiquettes** → **+ Nouveau**.
+2. Donnez un **Numéro Drive** unique (ex. `101`) et optionnellement le **SKU Medusa** pour le lier automatiquement aux commandes.
+3. Réglez les **dimensions exactes en mm** (ex. `70 × 45 mm`), choisissez **Prédécoupé** ou **Continu CutContour**, importez un **visuel PNG/JPG 300 DPI** (ou collez un **lien partagé Google Drive**) et placez vos zones dynamiques au glisser-déposer (`{{produit}}`, `{{lot}}`, `{{dluo}}`, `{{poids}}`, `{{taux}}`, `{{origine}}`, etc.).
+4. **Pour imprimer** :
+   - **En série / production** : tapez le numéro (`101`) dans la barre de rappel rapide, remplissez les variables (ou cliquez **Chercher** dans le bloc *Medusa v2*), choisissez la quantité (`×1`, `×10`, `×25`, `×50`…) et cliquez **Imprimer**.
+   - **Depuis une commande** : dans l'écran de préparation d'une commande, cliquez sur **« Étiquette produit »** sur la ligne d'article souhaitée — le modèle lié au SKU et les champs sont pré-remplis automatiquement.
+
+---
+
+## 6. Utilisateurs, Rôles & Utilisation Préparateur
 
 ### Rôles par boutique (RBAC)
 Depuis **Projets → Nouvel utilisateur** (avec PIN tablette 4–6 chiffres optionnel) puis **Rôles** sur chaque boutique :
@@ -123,7 +168,7 @@ Appairez n'importe quelle douchette Bluetooth en mode clavier **HID** sur la tab
 
 ---
 
-## 6. Développement local (sans Docker)
+## 7. Développement local (sans Docker)
 
 ```bash
 cd intercom
