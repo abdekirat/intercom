@@ -409,27 +409,41 @@ export function LabelsPage() {
     if (selectedFieldId === fieldId) setSelectedFieldId(null)
   }
 
+  const buildDraftPayload = () => ({
+    code: draft.code.trim(),
+    name: draft.name.trim(),
+    storeId: draft.storeId || null,
+    medusaSku: draft.medusaSku.trim() || null,
+    widthMm: Number(draft.widthMm),
+    heightMm: Number(draft.heightMm),
+    cutMode: draft.cutMode,
+    cutShape: draft.cutShape,
+    cutCornerRadiusMm: Number(draft.cutCornerRadiusMm),
+    backgroundDataUrl: draft.backgroundDataUrl || null,
+    backgroundUrl: draft.backgroundUrl.trim() || null,
+    fields: draft.fields,
+    defaultCopies: Number(draft.defaultCopies) || 1,
+  })
+
+  const ensureTemplateSaved = async (): Promise<string> => {
+    if (draft.id) return draft.id
+    const res = await api.createLabel(buildDraftPayload())
+    setLabels((prev) => {
+      const next = [...prev.filter((l) => l.id !== res.label.id), res.label]
+      return next.sort((a, b) => a.code.localeCompare(b.code))
+    })
+    setSelectedId(res.label.id)
+    setDraft(dtoToDraft(res.label))
+    return res.label.id
+  }
+
   const handleSaveTemplate = async (e?: React.FormEvent) => {
     e?.preventDefault()
     setSaving(true)
     setError(null)
     setSuccess(null)
     try {
-      const payload = {
-        code: draft.code.trim(),
-        name: draft.name.trim(),
-        storeId: draft.storeId || null,
-        medusaSku: draft.medusaSku.trim() || null,
-        widthMm: Number(draft.widthMm),
-        heightMm: Number(draft.heightMm),
-        cutMode: draft.cutMode,
-        cutShape: draft.cutShape,
-        cutCornerRadiusMm: Number(draft.cutCornerRadiusMm),
-        backgroundDataUrl: draft.backgroundDataUrl || null,
-        backgroundUrl: draft.backgroundUrl.trim() || null,
-        fields: draft.fields,
-        defaultCopies: Number(draft.defaultCopies) || 1,
-      }
+      const payload = buildDraftPayload()
 
       const res = draft.id
         ? await api.updateLabel(draft.id, payload)
@@ -481,14 +495,15 @@ export function LabelsPage() {
   }
 
   const handlePreviewPdf = async () => {
-    if (!draft.id) {
-      setError("Enregistrez d'abord le modèle pour générer son aperçu PDF 1:1.")
+    if (!draft.id && !canEdit) {
+      setError("Sélectionnez un modèle enregistré dans le Drive pour générer son aperçu PDF.")
       return
     }
     setPreviewing(true)
     setError(null)
     try {
-      const blob = await api.previewLabelPdfBlob(draft.id, variables)
+      const labelId = await ensureTemplateSaved()
+      const blob = await api.previewLabelPdfBlob(labelId, variables)
       const url = URL.createObjectURL(blob)
       window.open(url, "_blank", "noopener,noreferrer")
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -500,8 +515,8 @@ export function LabelsPage() {
   }
 
   const handlePrint = async () => {
-    if (!draft.id) {
-      setError("Enregistrez d'abord le modèle avant de lancer une impression.")
+    if (!draft.id && !canEdit) {
+      setError("Sélectionnez un modèle enregistré dans le Drive avant d'imprimer.")
       return
     }
     if (!printerId) {
@@ -512,7 +527,8 @@ export function LabelsPage() {
     setError(null)
     setSuccess(null)
     try {
-      await api.printLabel(draft.id, {
+      const labelId = await ensureTemplateSaved()
+      await api.printLabel(labelId, {
         printerId,
         copies: Math.max(1, Math.min(500, copies)),
         variables,
@@ -741,7 +757,7 @@ export function LabelsPage() {
                 <button
                   type="button"
                   onClick={() => void handlePreviewPdf()}
-                  disabled={!draft.id || previewing}
+                  disabled={previewing || (!draft.id && !canEdit)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition"
                 >
                   {previewing ? (
@@ -975,9 +991,15 @@ export function LabelsPage() {
                     </div>
                   </div>
 
+                  {!draft.id && canEdit && (
+                    <p className="text-xs font-semibold text-indigo-700">
+                      Modèle brouillon #{draft.code} : il sera automatiquement enregistré dans votre Drive au clic sur Imprimer (ou personnalisez son format dans « Éditeur du modèle »).
+                    </p>
+                  )}
+
                   <button
                     type="button"
-                    disabled={printing || !draft.id || !printerId}
+                    disabled={printing || !printerId || (!draft.id && !canEdit)}
                     onClick={() => void handlePrint()}
                     className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 px-6 py-3.5 text-base font-extrabold text-white shadow-md shadow-indigo-500/20 hover:opacity-95 disabled:opacity-45 cursor-pointer transition"
                   >
