@@ -1,5 +1,10 @@
 import { execFile } from "node:child_process"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import {
+  autoPairPrintersWithHub,
+  discoverSystemPrinters,
+  type AutoPairRequestItem,
+} from "./discovery.js"
 import type { PrintAgentManager } from "./manager.js"
 import { listSystemPrinters } from "./printer.js"
 import { AGENT_UI_HTML } from "./ui-html.js"
@@ -84,6 +89,32 @@ export function startAgentUiServer(
         if (method === "GET" && pathname === "/api/system-printers") {
           const printers = await listSystemPrinters()
           sendJson(res, 200, { printers })
+          return
+        }
+
+        if (method === "GET" && pathname === "/api/discover") {
+          const discovered = await discoverSystemPrinters(manager)
+          sendJson(res, 200, { printers: discovered })
+          return
+        }
+
+        if (method === "POST" && pathname === "/api/auto-pair") {
+          const body = await readJsonBody<{
+            hubUrl: string
+            email: string
+            password: string
+            location?: string
+            items: AutoPairRequestItem[]
+          }>(req)
+          const result = await autoPairPrintersWithHub({
+            hubUrl: body.hubUrl,
+            email: body.email,
+            password: body.password,
+            location: body.location,
+            items: body.items ?? [],
+            manager,
+          })
+          sendJson(res, 200, result)
           return
         }
 

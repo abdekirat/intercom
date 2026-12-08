@@ -217,8 +217,9 @@ export const AGENT_UI_HTML = `<!doctype html>
         </div>
       </div>
       <div class="actions">
-        <button class="btn-primary" id="btnAdd">+ Ajouter une imprimante</button>
-        <button class="btn-ghost" id="btnRefreshPrinters">Rafraîchir imprimantes PC</button>
+        <button class="btn-primary" id="btnAutoDiscover">✨ Détecter & lier automatiquement</button>
+        <button class="btn-ghost" id="btnAdd">+ Ajout manuel</button>
+        <button class="btn-ghost" id="btnRefreshPrinters">↻ Actualiser PC</button>
         <button class="btn-danger" id="btnShutdown">Arrêter l'Agent</button>
       </div>
     </div>
@@ -307,6 +308,50 @@ export const AGENT_UI_HTML = `<!doctype html>
       <div class="modal-foot">
         <button type="button" class="btn-light" id="btnCancelModal">Annuler</button>
         <button type="submit" class="btn-primary">Enregistrer & Connecter</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Auto-Discover & 1-Click Pair Modal -->
+  <div id="discoverModalBackdrop" class="modal-backdrop">
+    <form id="discoverForm" class="modal" style="max-width:680px;max-height:90vh;overflow-y:auto">
+      <h2>✨ Détection & liaison automatique avec Intercom</h2>
+      <p style="margin:0;font-size:13px;color:#64748b">
+        L'Agent scanne toutes les imprimantes branchées sur ce PC, détecte leur type (Dymo 4XL, Primera LX610e, Caisse 80mm, Epson A4) et les lie automatiquement à Intercom <strong>sans copier aucun token</strong>.
+      </p>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="dHubUrl">URL du serveur Intercom *</label>
+          <input id="dHubUrl" type="url" required value="http://141.94.246.150:8088" />
+        </div>
+        <div class="field">
+          <label for="dLocation">Emplacement du poste</label>
+          <input id="dLocation" value="Poste entrepôt" />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="dEmail">Email Admin Intercom *</label>
+          <input id="dEmail" type="email" required value="admin@intercom.local" />
+        </div>
+        <div class="field">
+          <label for="dPassword">Mot de passe Admin Intercom *</label>
+          <input id="dPassword" type="password" required placeholder="Mot de passe (non enregistré)" />
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="font-size:13px">Imprimantes détectées sur ce PC :</strong>
+        <button type="button" class="btn-light btn-sm" id="btnRescanDiscover">↻ Re-scanner</button>
+      </div>
+
+      <div id="discoverList" style="display:grid;gap:8px;max-height:260px;overflow-y:auto"></div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn-light" id="btnCancelDiscover">Annuler</button>
+        <button type="submit" class="btn-primary" id="btnSubmitDiscover">Lier les imprimantes cochées</button>
       </div>
     </form>
   </div>
@@ -417,8 +462,11 @@ export const AGENT_UI_HTML = `<!doctype html>
       if (!state.printers.length) {
         container.innerHTML =
           '<div class="empty"><h2>Aucune imprimante configurée</h2>' +
-          '<p>Ajoutez votre Dymo 4XL et/ou votre Primera LX610e en collant leur token <code>pa_...</code> depuis Intercom.</p>' +
-          '<button class="btn-primary" onclick="openAddModal()">+ Ajouter ma 1ère imprimante</button></div>';
+          '<p>Détectez automatiquement toutes vos imprimantes USB/Wi-Fi (Dymo 4XL, Primera LX610e, Caisse 80mm, Epson A4) et liez-les en 1 clic à Intercom.</p>' +
+          '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
+          '<button class="btn-primary" onclick="openDiscoverModal()">✨ Détecter & lier automatiquement</button>' +
+          '<button class="btn-light" onclick="openAddModal()">+ Ajout manuel par token</button>' +
+          '</div></div>';
       } else {
         container.innerHTML = '<div class="grid">' + state.printers.map(item => {
           const p = item.profile;
@@ -626,6 +674,105 @@ export const AGENT_UI_HTML = `<!doctype html>
         await refreshState();
       } catch (err) {
         notify("err", err.message);
+      }
+    });
+
+    let discoveredCache = [];
+
+    async function loadDiscoveredPrinters() {
+      const listEl = document.getElementById("discoverList");
+      listEl.innerHTML = '<div style="font-size:12px;color:#64748b;padding:12px">Scan des imprimantes installées sur ce PC…</div>';
+      try {
+        const res = await api("/api/discover");
+        discoveredCache = res.printers || [];
+        if (!discoveredCache.length) {
+          listEl.innerHTML = '<div class="err-box">Aucune imprimante détectée sur ce PC. Vérifiez que vos pilotes Windows sont installés.</div>';
+          return;
+        }
+        listEl.innerHTML = discoveredCache.map((p, idx) => {
+          const checked = !p.isVirtual && !p.alreadyLinked ? " checked" : "";
+          const badge = p.alreadyLinked
+            ? '<span class="pill pill-CONNECTED" style="font-size:10px;padding:2px 7px">Déjà liée</span>'
+            : p.isVirtual
+            ? '<span class="pill pill-STOPPED" style="font-size:10px;padding:2px 7px">Virtuelle</span>'
+            : '<span class="pill pill-CONNECTING" style="font-size:10px;padding:2px 7px">Nouvelle</span>';
+          return (
+            '<div style="display:grid;grid-template-columns:auto 1fr 190px;gap:8px;align-items:center;border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px;background:' + (p.isVirtual ? '#f8fafc' : '#fff') + '">' +
+              '<input type="checkbox" class="disc-chk" data-idx="' + idx + '"' + checked + ' style="width:17px;height:17px;cursor:pointer" />' +
+              '<div>' +
+                '<div style="font-weight:800;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">' + esc(p.name) + ' ' + badge + '</div>' +
+              '</div>' +
+              '<select class="disc-role" data-idx="' + idx + '" style="border:1px solid #cbd5e1;border-radius:8px;padding:5px 7px;font-size:12px;font-weight:700">' +
+                '<option value="SHIPPING"' + (p.suggestedRole === "SHIPPING" ? " selected" : "") + '>Colissimo 10×15</option>' +
+                '<option value="PRODUCT_LABEL"' + (p.suggestedRole === "PRODUCT_LABEL" ? " selected" : "") + '>Étiquettes Produits</option>' +
+                '<option value="RECEIPT"' + (p.suggestedRole === "RECEIPT" ? " selected" : "") + '>Ticket Caisse 80mm</option>' +
+                '<option value="DOCUMENT_A4"' + (p.suggestedRole === "DOCUMENT_A4" ? " selected" : "") + '>Documents / Factures A4</option>' +
+                '<option value="BOTH"' + (p.suggestedRole === "BOTH" ? " selected" : "") + '>Polyvalente</option>' +
+              '</select>' +
+            '</div>'
+          );
+        }).join("");
+      } catch (e) {
+        listEl.innerHTML = '<div class="err-box">Erreur de scan : ' + esc(e.message) + '</div>';
+      }
+    }
+
+    function openDiscoverModal() {
+      document.getElementById("discoverModalBackdrop").classList.add("open");
+      loadDiscoveredPrinters();
+    }
+
+    document.getElementById("btnAutoDiscover").addEventListener("click", openDiscoverModal);
+    document.getElementById("btnRescanDiscover").addEventListener("click", loadDiscoveredPrinters);
+    document.getElementById("btnCancelDiscover").addEventListener("click", () => {
+      document.getElementById("discoverModalBackdrop").classList.remove("open");
+    });
+
+    document.getElementById("discoverForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const checkboxes = Array.from(document.querySelectorAll(".disc-chk"));
+      const items = [];
+      checkboxes.forEach(chk => {
+        if (!chk.checked) return;
+        const idx = Number(chk.getAttribute("data-idx"));
+        const p = discoveredCache[idx];
+        const roleEl = document.querySelector('.disc-role[data-idx="' + idx + '"]');
+        if (p) {
+          items.push({
+            printerName: p.name,
+            label: p.suggestedLabel,
+            role: roleEl ? roleEl.value : p.suggestedRole,
+            scaleMode: p.suggestedScaleMode,
+          });
+        }
+      });
+      if (!items.length) {
+        notify("err", "Cochez au moins une imprimante à lier.");
+        return;
+      }
+      const btn = document.getElementById("btnSubmitDiscover");
+      btn.disabled = true;
+      btn.textContent = "Liaison en cours…";
+      try {
+        const res = await api("/api/auto-pair", {
+          method: "POST",
+          body: JSON.stringify({
+            hubUrl: document.getElementById("dHubUrl").value.trim(),
+            location: document.getElementById("dLocation").value.trim(),
+            email: document.getElementById("dEmail").value.trim(),
+            password: document.getElementById("dPassword").value,
+            items,
+          }),
+        });
+        document.getElementById("discoverModalBackdrop").classList.remove("open");
+        document.getElementById("dPassword").value = "";
+        notify("ok", (res.linked || []).length + " imprimante(s) liée(s) et connectée(s) automatiquement !");
+        await refreshState();
+      } catch (err) {
+        notify("err", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Lier les imprimantes cochées";
       }
     });
 

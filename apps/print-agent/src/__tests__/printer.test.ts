@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { loadMultiAgentConfig } from "../config-store.js"
+import { classifySystemPrinter } from "../discovery.js"
 import { PrintAgentManager } from "../manager.js"
 import {
   buildAlignmentTestPdf,
@@ -126,6 +127,32 @@ describe("Print Agent executePrintJob", () => {
 })
 
 describe("Print Agent multi-printer config & local GUI server", () => {
+  it("auto-classifies Dymo, Primera, Thermal Receipt, Epson A4 and virtual printers", () => {
+    expect(classifySystemPrinter("DYMO LabelWriter 4XL")).toMatchObject({
+      suggestedRole: "SHIPPING",
+      isVirtual: false,
+    })
+    expect(classifySystemPrinter("Primera LX610e")).toMatchObject({
+      suggestedRole: "PRODUCT_LABEL",
+      isVirtual: false,
+    })
+    expect(classifySystemPrinter("POS-80 Thermal Receipt")).toMatchObject({
+      suggestedRole: "RECEIPT",
+      isVirtual: false,
+    })
+    expect(classifySystemPrinter("EPSON TM-T20III")).toMatchObject({
+      suggestedRole: "RECEIPT",
+      isVirtual: false,
+    })
+    expect(classifySystemPrinter("EPSON ET-2710 Series")).toMatchObject({
+      suggestedRole: "DOCUMENT_A4",
+      isVirtual: false,
+    })
+    expect(classifySystemPrinter("Microsoft Print to PDF")).toMatchObject({
+      isVirtual: true,
+    })
+  })
+
   it("migrates legacy v1 intercom-agent.json into v2 multi-printer format", async () => {
     const dir = await mkdtemp(join(tmpdir(), "intercom-cfg-test-"))
     try {
