@@ -7,6 +7,7 @@ import { registerAuthRoutes } from "./modules/auth/auth.routes.js"
 import { registerLabelRoutes } from "./modules/labels/label.routes.js"
 import { registerOrderRoutes } from "./modules/orders/order.routes.js"
 import { DomainError } from "./modules/orders/order.service.js"
+import { registerDocumentRoutes } from "./modules/printing/document.routes.js"
 import { registerPrinterRoutes } from "./modules/printing/printer.routes.js"
 import { registerStoreRoutes } from "./modules/stores/store.routes.js"
 
@@ -73,6 +74,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerStoreRoutes(app)
   await registerOrderRoutes(app)
   await registerPrinterRoutes(app)
+  await registerDocumentRoutes(app)
   await registerLabelRoutes(app)
 
   return app

@@ -289,6 +289,114 @@ export class MedusaV2Client {
   }
 
   /**
+   * Fetches financial order summary from Medusa v2 strictly on-demand for Admin/Manager
+   * A4 Invoice generation (Epson ET-2710). NEVER stored in DB or returned to warehouse pickers.
+   */
+  async getOrderForAdminInvoice(medusaOrderId: string): Promise<{
+    currencyCode: string
+    subtotal: number
+    shippingTotal: number
+    taxTotal: number
+    discountTotal: number
+    total: number
+    items: Array<{
+      id: string
+      title: string
+      variantTitle: string | null
+      sku: string | null
+      quantity: number
+      unitPrice: number
+      lineTotal: number
+    }>
+    billingAddress: {
+      name: string
+      company: string | null
+      address1: string
+      address2: string | null
+      postalCode: string
+      city: string
+      countryCode: string
+    } | null
+  }> {
+    const params = new URLSearchParams({
+      fields:
+        "+currency_code,+subtotal,+shipping_total,+tax_total,+discount_total,+total,+billing_address.*,+items.unit_price,+items.total,+items.subtotal",
+    })
+    const data = await this.request<{
+      order: {
+        currency_code?: string | null
+        subtotal?: number | null
+        shipping_total?: number | null
+        tax_total?: number | null
+        discount_total?: number | null
+        total?: number | null
+        billing_address?: {
+          first_name?: string | null
+          last_name?: string | null
+          company?: string | null
+          address_1?: string | null
+          address_2?: string | null
+          postal_code?: string | null
+          city?: string | null
+          country_code?: string | null
+        } | null
+        items?: Array<{
+          id?: string
+          title?: string | null
+          product_title?: string | null
+          variant_title?: string | null
+          variant_sku?: string | null
+          quantity?: number | null
+          unit_price?: number | null
+          total?: number | null
+          subtotal?: number | null
+          detail?: { quantity?: number | null } | null
+        }> | null
+      }
+    }>(`/admin/orders/${encodeURIComponent(medusaOrderId)}?${params.toString()}`)
+
+    const o = data.order
+    const bill = o.billing_address
+    const billingName = [bill?.first_name, bill?.last_name].filter(Boolean).join(" ").trim()
+
+    return {
+      currencyCode: (o.currency_code || "EUR").toUpperCase(),
+      subtotal: Number(o.subtotal ?? 0),
+      shippingTotal: Number(o.shipping_total ?? 0),
+      taxTotal: Number(o.tax_total ?? 0),
+      discountTotal: Number(o.discount_total ?? 0),
+      total: Number(o.total ?? 0),
+      items: (o.items ?? []).map((it, idx) => {
+        const qty = Number(it.detail?.quantity ?? it.quantity ?? 1)
+        const unitPrice = Number(it.unit_price ?? 0)
+        const lineTotal =
+          it.total != null ? Number(it.total) : it.subtotal != null ? Number(it.subtotal) : unitPrice * qty
+        return {
+          id: it.id || `line-${idx}`,
+          title: it.product_title || it.title || "Article",
+          variantTitle: it.variant_title || null,
+          sku: it.variant_sku || null,
+          quantity: qty,
+          unitPrice,
+          lineTotal,
+        }
+      }),
+      billingAddress:
+        bill && (billingName || bill.address_1)
+          ? {
+              name: billingName || bill.company || "",
+              company: bill.company || null,
+              address1: bill.address_1 || "",
+              address2: bill.address_2 || null,
+              postalCode: bill.postal_code || "",
+              city: bill.city || "",
+              countryCode: (bill.country_code || "FR").toUpperCase(),
+            }
+          : null,
+    }
+  }
+
+  /**
    * Lists products and variants from Medusa v2 (strictly price-free logistics/label data)
    * so warehouse staff can auto-fill Primera LX610e product labels from Medusa catalog.
    */

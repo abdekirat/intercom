@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  FileText,
   Lock,
   MapPin,
   Minus,
@@ -15,6 +16,7 @@ import {
   Phone,
   Plus,
   Printer,
+  Receipt,
   RotateCcw,
   Scale,
   Tag,
@@ -279,6 +281,35 @@ export function PickingPage() {
     }
   }
 
+  const handlePrintReceipt = async () => {
+    if (!order) return
+    try {
+      await api.printOrderReceipt(order.id, { widthMm: 80, copies: 1 })
+      playTone(true)
+      showToast("ok", `Ticket de préparation 80mm #${order.displayId} envoyé à l'imprimante caisse !`)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return
+      playTone(false)
+      showToast("err", err instanceof ApiError ? err.message : "Échec impression ticket caisse")
+    }
+  }
+
+  const handlePrintA4 = async (type: "DELIVERY_NOTE" | "INVOICE") => {
+    if (!order) return
+    try {
+      await api.printOrderA4(order.id, { type, copies: 1 })
+      playTone(true)
+      showToast(
+        "ok",
+        `${type === "INVOICE" ? "Facture A4" : "Bon de livraison A4"} #${order.displayId} envoyé sur Epson A4 !`
+      )
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return
+      playTone(false)
+      showToast("err", err instanceof ApiError ? err.message : "Échec impression A4")
+    }
+  }
+
   if (loading) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -346,7 +377,36 @@ export function PickingPage() {
           <span>{order.lockedBy?.userId === user?.id ? "Libérer & Retour" : "Retour à la file"}</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handlePrintReceipt()}
+            title="Imprimer le ticket de préparation sur l'imprimante de caisse thermique (sans prix)"
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-extrabold text-amber-900 border border-amber-200 hover:bg-amber-100 cursor-pointer transition"
+          >
+            <Receipt className="h-3.5 w-3.5" />
+            Ticket 80mm
+          </button>
+          <button
+            type="button"
+            onClick={() => void handlePrintA4("DELIVERY_NOTE")}
+            title="Imprimer le bon de livraison A4 sur Epson ET-2710"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 border border-slate-200 hover:bg-slate-50 cursor-pointer transition"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Bon A4
+          </button>
+          {Boolean(user && canForceUnlock(user.globalRole, storeRole)) && (
+            <button
+              type="button"
+              onClick={() => void handlePrintA4("INVOICE")}
+              title="Imprimer la facture A4 (Admin / Responsable)"
+              className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3.5 py-1.5 text-xs font-extrabold text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer transition"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Facture A4
+            </button>
+          )}
           <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200/80 shadow-xs">
             <span
               className="h-2.5 w-2.5 rounded-full"

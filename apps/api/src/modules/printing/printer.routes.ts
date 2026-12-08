@@ -16,7 +16,7 @@ function serializePrinter(printer: {
   id: string
   name: string
   location: string
-  role: "SHIPPING" | "PRODUCT_LABEL" | "BOTH"
+  role: "SHIPPING" | "PRODUCT_LABEL" | "RECEIPT" | "DOCUMENT_A4" | "BOTH"
   driver: "AGENT_CUPS" | "AGENT_HOTFOLDER" | "PRINTNODE"
   scaleMode: "FIT" | "NOSCALE"
   cupsPrinterName: string | null

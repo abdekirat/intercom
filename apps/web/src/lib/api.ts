@@ -220,6 +220,30 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ printerId }),
     }),
+  printOrderReceipt: (
+    orderId: string,
+    input?: { printerId?: string; widthMm?: 80 | 58; copies?: number }
+  ) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/orders/${orderId}/print-receipt`, {
+      method: "POST",
+      body: JSON.stringify(input ?? {}),
+    }),
+  printOrderA4: (
+    orderId: string,
+    input: { printerId?: string; type: "DELIVERY_NOTE" | "INVOICE"; copies?: number }
+  ) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/orders/${orderId}/print-a4`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  printUploadedDocument: (
+    printerId: string,
+    input: { fileName: string; mimeType: string; fileBase64: string; copies?: number }
+  ) =>
+    request<{ printJob: PrintJobSummaryDTO }>(`/api/printers/${printerId}/print-document`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   // Printers
   listPrinters: () => request<{ printers: PrinterSummaryDTO[] }>("/api/printers"),
@@ -313,4 +337,12 @@ export const api = {
 
 export function getLabelPdfUrl(orderId: string): string {
   return `${API_BASE}/api/orders/${orderId}/label.pdf`
+}
+
+export function getOrderReceiptPdfUrl(orderId: string, widthMm: 80 | 58 = 80): string {
+  return `${API_BASE}/api/orders/${orderId}/receipt.pdf?widthMm=${widthMm}`
+}
+
+export function getOrderA4PdfUrl(orderId: string, type: "DELIVERY_NOTE" | "INVOICE"): string {
+  return `${API_BASE}/api/orders/${orderId}/a4.pdf?type=${type}`
 }

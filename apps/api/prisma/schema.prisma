@@ -40,6 +40,8 @@ enum PrinterDriver {
 enum PrinterRole {
   SHIPPING
   PRODUCT_LABEL
+  RECEIPT
+  DOCUMENT_A4
   BOTH
 }
 

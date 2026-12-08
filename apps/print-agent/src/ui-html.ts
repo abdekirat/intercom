@@ -256,7 +256,7 @@ export const AGENT_UI_HTML = `<!doctype html>
 
       <div class="field">
         <label for="fLabel">Nom affiché dans l'Agent *</label>
-        <input id="fLabel" required placeholder="Ex : Primera LX610e ou Dymo 4XL" />
+        <input id="fLabel" required placeholder="Ex : Dymo 4XL, Primera LX610e, Ticket Caisse 80mm ou Epson ET-2710" />
       </div>
 
       <div class="field">
@@ -319,6 +319,12 @@ export const AGENT_UI_HTML = `<!doctype html>
         Imprime un cadre avec diagonales aux dimensions exactes choisies pour vérifier le centrage et l'échelle sur <strong id="testPrinterTitle"></strong>.
       </p>
       <input type="hidden" id="testProfileId" />
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        <button type="button" class="btn-light btn-sm" onclick="setTestSize(70,45)">Primera 70×45</button>
+        <button type="button" class="btn-light btn-sm" onclick="setTestSize(80,120)">Ticket 80mm</button>
+        <button type="button" class="btn-light btn-sm" onclick="setTestSize(210,297)">A4 Epson</button>
+        <button type="button" class="btn-light btn-sm" onclick="setTestSize(104,159)">Dymo 4XL</button>
+      </div>
       <div class="field-row">
         <div class="field">
           <label for="testW">Largeur (mm)</label>
@@ -549,6 +555,11 @@ export const AGENT_UI_HTML = `<!doctype html>
       document.getElementById("fPaper").value = p.paperName || "";
       populatePrinterSelect(p.printerName);
       document.getElementById("modalBackdrop").classList.add("open");
+    }
+
+    function setTestSize(w, h) {
+      document.getElementById("testW").value = String(w);
+      document.getElementById("testH").value = String(h);
     }
 
     function openTestModal(id) {

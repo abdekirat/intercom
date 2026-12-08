@@ -10,7 +10,13 @@ export type MedusaAuthType = z.infer<typeof MedusaAuthTypeSchema>
 export const PrinterDriverSchema = z.enum(["AGENT_CUPS", "AGENT_HOTFOLDER", "PRINTNODE"])
 export type PrinterDriver = z.infer<typeof PrinterDriverSchema>
 
-export const PrinterRoleSchema = z.enum(["SHIPPING", "PRODUCT_LABEL", "BOTH"])
+export const PrinterRoleSchema = z.enum([
+  "SHIPPING",
+  "PRODUCT_LABEL",
+  "RECEIPT",
+  "DOCUMENT_A4",
+  "BOTH",
+])
 export type PrinterRole = z.infer<typeof PrinterRoleSchema>
 
 export const PrintScaleModeSchema = z.enum(["FIT", "NOSCALE"])

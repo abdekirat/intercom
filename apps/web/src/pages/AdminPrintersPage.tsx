@@ -15,6 +15,8 @@ import { api, ApiError } from "../lib/api"
 const ROLE_LABELS: Record<PrinterRole, string> = {
   SHIPPING: "Colissimo 10×15",
   PRODUCT_LABEL: "Étiquettes Produits",
+  RECEIPT: "Ticket Caisse 80mm",
+  DOCUMENT_A4: "Documents A4",
   BOTH: "Polyvalente",
 }
 
@@ -40,7 +42,9 @@ export function AdminPrintersPage() {
     printNodeApiKey: "",
   })
 
-  const applyPreset = (preset: "dymo" | "primera_direct" | "primera_hotfolder") => {
+  const applyPreset = (
+    preset: "dymo" | "primera_direct" | "primera_hotfolder" | "receipt" | "epson_a4"
+  ) => {
     if (preset === "dymo") {
       setForm((f) => ({
         ...f,
@@ -59,7 +63,7 @@ export function AdminPrintersPage() {
         scaleMode: "NOSCALE",
         cupsPrinterName: "Primera LX610e",
       }))
-    } else {
+    } else if (preset === "primera_hotfolder") {
       setForm((f) => ({
         ...f,
         name: "Primera LX610e — Découpe CutContour",
@@ -68,6 +72,26 @@ export function AdminPrintersPage() {
         scaleMode: "NOSCALE",
         cupsPrinterName: "Primera LX610e",
         hotFolderPath: "C:\\Intercom\\PrimeraHotFolder",
+      }))
+    } else if (preset === "receipt") {
+      setForm((f) => ({
+        ...f,
+        name: "Imprimante Caisse — Ticket 80mm",
+        location: "Zone préparation",
+        driver: "AGENT_CUPS",
+        role: "RECEIPT",
+        scaleMode: "FIT",
+        cupsPrinterName: "POS-80",
+      }))
+    } else {
+      setForm((f) => ({
+        ...f,
+        name: "Epson ET-2710 — Factures & A4",
+        location: "Bureau / Entrepôt",
+        driver: "AGENT_CUPS",
+        role: "DOCUMENT_A4",
+        scaleMode: "FIT",
+        cupsPrinterName: "EPSON ET-2710 Series",
       }))
     }
   }
@@ -159,10 +183,10 @@ export function AdminPrintersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-slate-950">
-            Imprimantes (Dymo 4XL & Primera LX610e)
+            Imprimantes (Dymo, Primera, Caisse 80mm & Epson A4)
           </h1>
           <p className="text-sm text-slate-500">
-            Pilotez vos Dymo 4XL (Colissimo 10×15) et Primera LX610e (Étiquettes produits couleur 1:1 ou Hot Folder CutContour) via le Print Agent.
+            Pilotez toutes vos imprimantes depuis un seul Agent Windows (IHM sur 127.0.0.1:4123) : Colissimo 10×15, étiquettes couleur LX610e, tickets caisse 80 mm et Epson ET-2710 A4.
           </p>
         </div>
 
@@ -245,6 +269,20 @@ export function AdminPrintersPage() {
               >
                 Primera LX610e (Hot Folder CutContour)
               </button>
+              <button
+                type="button"
+                onClick={() => applyPreset("receipt")}
+                className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+              >
+                Ticket Caisse (80 mm)
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset("epson_a4")}
+                className="rounded-xl bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-100 cursor-pointer"
+              >
+                Epson ET-2710 (Factures & A4)
+              </button>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -291,7 +329,9 @@ export function AdminPrintersPage() {
               >
                 <option value="SHIPPING">Étiquettes expédition (Colissimo 10×15)</option>
                 <option value="PRODUCT_LABEL">Étiquettes produits (Primera LX610e)</option>
-                <option value="BOTH">Les deux</option>
+                <option value="RECEIPT">Imprimante de caisse thermique (Ticket 80 mm)</option>
+                <option value="DOCUMENT_A4">Imprimante A4 (Epson ET-2710 — Factures & Docs)</option>
+                <option value="BOTH">Polyvalente</option>
               </select>
             </label>
 

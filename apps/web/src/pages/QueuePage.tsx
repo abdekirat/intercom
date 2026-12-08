@@ -11,6 +11,7 @@ import {
   Lock,
   Mail,
   Package,
+  Receipt,
   RefreshCw,
   Search,
   Truck,
@@ -51,7 +52,7 @@ function formatElapsed(isoDate: string, nowMs: number): { label: string; hours: 
 }
 
 export function QueuePage() {
-  const { user, stores, socket, refreshStores } = useApp()
+  const { user, stores, printers, socket, refreshStores } = useApp()
   const navigate = useNavigate()
 
   const [selectedStoreId, setSelectedStoreId] = useState<string>("ALL")
@@ -169,6 +170,23 @@ export function QueuePage() {
     await api.unlockOrder(orderId)
   }
 
+  const hasReceiptPrinter = printers.some((p) => p.role === "RECEIPT" || p.role === "BOTH")
+  const [ticketNotice, setTicketNotice] = useState<string | null>(null)
+
+  const handleQuickTicket = async (e: React.MouseEvent, order: PickerOrderDTO) => {
+    e.stopPropagation()
+    try {
+      await api.printOrderReceipt(order.id, { widthMm: 80, copies: 1 })
+      setTicketNotice(`Ticket prépa 80mm #${order.displayId} envoyé à l'imprimante de caisse !`)
+      setTimeout(() => setTicketNotice(null), 3500)
+    } catch (err) {
+      setTicketNotice(
+        `Erreur ticket #${order.displayId} : ${err instanceof Error ? err.message : "échec"}`
+      )
+      setTimeout(() => setTicketNotice(null), 4500)
+    }
+  }
+
   const totalPendingAll = stores.reduce((acc, s) => acc + (s.pendingCount ?? 0), 0)
   const urgentCount =
     statusTab === "SHIPPED"
@@ -194,6 +212,11 @@ export function QueuePage() {
 
   return (
     <div className="space-y-5">
+      {ticketNotice && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm font-bold text-amber-950">
+          {ticketNotice}
+        </div>
+      )}
       {/* KPI Strip (4 cards including Urgentes > 4h) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="flex items-center gap-3.5 rounded-2xl bg-white p-4 shadow-xs border border-slate-200/80">
@@ -630,16 +653,29 @@ export function QueuePage() {
                           )}
                         </div>
                       ) : (
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition ${
-                            urgent
-                              ? "bg-rose-600 text-white shadow-sm shadow-rose-600/25 group-hover:bg-rose-500"
-                              : "bg-slate-950 text-white group-hover:bg-sky-600"
-                          }`}
-                        >
-                          <span>{urgent ? "Traiter en urgence" : "Préparer"}</span>
-                          <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition" />
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {hasReceiptPrinter && (
+                            <button
+                              type="button"
+                              onClick={(e) => void handleQuickTicket(e, order)}
+                              title="Imprimer le ticket de préparation 80 mm (sans prix)"
+                              className="inline-flex items-center gap-1 rounded-2xl bg-amber-50 px-3 py-2.5 text-xs font-extrabold text-amber-900 border border-amber-200 hover:bg-amber-100 cursor-pointer transition"
+                            >
+                              <Receipt className="h-3.5 w-3.5" />
+                              Ticket
+                            </button>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition ${
+                              urgent
+                                ? "bg-rose-600 text-white shadow-sm shadow-rose-600/25 group-hover:bg-rose-500"
+                                : "bg-slate-950 text-white group-hover:bg-sky-600"
+                            }`}
+                          >
+                            <span>{urgent ? "Traiter en urgence" : "Préparer"}</span>
+                            <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition" />
+                          </span>
+                        </div>
                       )}
                     </>
                   )}

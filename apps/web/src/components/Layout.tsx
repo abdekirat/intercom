@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BellRing,
   BookOpen,
+  FileText,
   LogOut,
   PackageCheck,
   Printer,
@@ -108,6 +109,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link to="/labels" className={navLinkClass("/labels")}>
                 <Tag className="h-4 w-4" />
                 <span>Étiquettes</span>
+              </Link>
+              <Link to="/documents" className={navLinkClass("/documents")}>
+                <FileText className="h-4 w-4" />
+                <span className="hidden sm:inline">Documents A4</span>
               </Link>
               {showAdminLinks && (
                 <Link to="/admin/stores" className={navLinkClass("/admin/stores")}>
