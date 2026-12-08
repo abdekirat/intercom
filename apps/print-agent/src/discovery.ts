@@ -56,7 +56,7 @@ export function classifySystemPrinter(name: string): Omit<DiscoveredPrinter, "al
 
   // 3. Thermal POS / Receipt printers (80mm / 58mm)
   if (
-    /pos[-_ ]?(58|80)|tm[-_ ]?t\d|tm[-_ ]?m\d|star tsp|bixolon|xprinter|munbyn|metapace|epson tm|receipt|ticket|thermal|caisse/i.test(
+    /aures|odp[-_ ]?\d{3}|pos[-_ ]?(58|80)|tm[-_ ]?t\d|tm[-_ ]?m\d|star tsp|bixolon|xprinter|munbyn|metapace|epson tm|receipt|ticket|thermal|caisse/i.test(
       clean
     )
   ) {

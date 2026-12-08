@@ -144,6 +144,10 @@ describe("Print Agent multi-printer config & local GUI server", () => {
       suggestedRole: "RECEIPT",
       isVirtual: false,
     })
+    expect(classifySystemPrinter("AURES ODP 333")).toMatchObject({
+      suggestedRole: "RECEIPT",
+      isVirtual: false,
+    })
     expect(classifySystemPrinter("EPSON ET-2710 Series")).toMatchObject({
       suggestedRole: "DOCUMENT_A4",
       isVirtual: false,
