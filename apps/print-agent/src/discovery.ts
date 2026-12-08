@@ -177,7 +177,8 @@ export async function autoPairPrintersWithHub(params: {
     )
 
     let agentToken: string | undefined
-    let intercomName = item.label.trim() || item.printerName.trim()
+    let intercomName = (item.label.trim() || item.printerName.trim()).slice(0, 100)
+    if (intercomName.length < 2) intercomName = `${intercomName} Printer`
     let reused = false
 
     if (matchOnHub) {
@@ -224,9 +225,19 @@ export async function autoPairPrintersWithHub(params: {
         signal: AbortSignal.timeout(15_000),
       })
       if (!createRes.ok) {
-        const errBody = (await createRes.json().catch(() => ({}))) as { error?: string }
+        const errBody = (await createRes.json().catch(() => ({}))) as {
+          error?: string
+          issues?: Array<{ path?: Array<string | number>; message?: string }>
+        }
+        const issueText = errBody.issues
+          ?.map((i) => `${(i.path ?? []).join(".")}: ${i.message ?? ""}`)
+          .join(" ; ")
+        const roleHint =
+          issueText && /\brole\b/i.test(issueText)
+            ? " — Pensez à faire un Redeploy d'Intercom dans Coolify pour activer les nouveaux rôles (Ticket 80mm / Documents A4)."
+            : ""
         throw new Error(
-          `Impossible de créer "${intercomName}" sur Intercom : ${errBody.error || createRes.status}`
+          `Impossible de créer "${intercomName}" sur Intercom : ${errBody.error || createRes.status}${issueText ? ` (${issueText})` : ""}${roleHint}`
         )
       }
       const created = (await createRes.json()) as { agentToken?: string; printer: { name: string } }
